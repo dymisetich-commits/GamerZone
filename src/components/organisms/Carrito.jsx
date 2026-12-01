@@ -3,6 +3,7 @@ import ModalConfirmarDireccion from '../molecules/ModalConfirmarDireccion';
 import ModalAuthRequerido from '../molecules/ModalAuthRequerido';
 import ModalBoleta from '../molecules/ModalBoleta';
 import { FALLBACK_GAME_IMAGE, handleImageError } from '../../data/productosData';
+import { apiBoletas, obtenerToken } from '../../services/api';
 
 const generarNumeroBoleta = () => Math.floor(100000 + Math.random() * 900000);
 
@@ -53,8 +54,45 @@ const Carrito = ({
     if (irARegistro) irARegistro();
   };
 
-  const handleConfirmarPedido = (datosEntrega) => {
+  const handleConfirmarPedido = async (datosEntrega) => {
     setMostrarConfirmarDireccion(false);
+
+    if (obtenerToken()) {
+      try {
+        const itemsApi = carrito.map((item) => ({
+          productoId: item.id,
+          cantidad: item.cantidad || 1
+        }));
+        const ordenBackend = await apiBoletas.crear(itemsApi, datosEntrega);
+        if (ordenBackend) {
+          try {
+            const usuarioActivo = JSON.parse(localStorage.getItem('usuarioGamerZone') || '{}');
+            if (usuarioActivo && typeof usuarioActivo === 'object') {
+              localStorage.setItem('usuarioGamerZone', JSON.stringify({
+                ...usuarioActivo,
+                direccion: datosEntrega.direccion,
+                region: datosEntrega.region,
+                provincia: datosEntrega.provincia,
+                comuna: datosEntrega.comuna
+              }));
+            }
+          } catch {
+            // Ignorar error al actualizar caché local
+          }
+
+          if (onCompraCompletada) {
+            onCompraCompletada(ordenBackend);
+          }
+          setOrdenEmitida(ordenBackend);
+          return;
+        }
+      } catch (apiErr) {
+        if (!apiErr?.esErrorRed) {
+          alert(apiErr?.message || 'No fue posible procesar la compra en el servidor.');
+          return;
+        }
+      }
+    }
 
     let usuarioActivoObj = {};
     try {

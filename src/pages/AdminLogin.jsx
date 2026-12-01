@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { obtenerUsuariosSincronizados, esUsuarioAdmin } from '../utils/authStorage';
+import { apiAuth, guardarToken } from '../services/api';
 
 const AdminLogin = ({ alAutenticar, volverATienda }) => {
   const [credenciales, setCredenciales] = useState({
@@ -16,10 +17,30 @@ const AdminLogin = ({ alAutenticar, volverATienda }) => {
     setError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const inputUser = credenciales.usuario.trim().toLowerCase();
     const inputPass = credenciales.password.trim();
+
+    try {
+      const res = await apiAuth.login(credenciales.usuario.trim(), inputPass);
+      if (res?.token && res?.usuario) {
+        if (!esUsuarioAdmin(res.usuario)) {
+          setError('⛔ Esta cuenta no tiene permisos de administrador.');
+          return;
+        }
+        guardarToken(res.token);
+        localStorage.setItem('adminAutenticadoGamerZone', 'true');
+        localStorage.setItem('usuarioGamerZone', JSON.stringify(res.usuario));
+        if (alAutenticar) alAutenticar(res.usuario, res.token);
+        return;
+      }
+    } catch (apiErr) {
+      if (!apiErr?.esErrorRed) {
+        setError(`⛔ ${apiErr?.message || 'Credenciales incorrectas o sin permisos.'}`);
+        return;
+      }
+    }
 
     const usuarios = obtenerUsuariosSincronizados();
 

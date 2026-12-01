@@ -20,6 +20,7 @@ import AdminDashboard from './pages/AdminDashboard';
 
 import { sincronizarCatalogoInicial } from './data/productosData';
 import { esUsuarioAdmin, obtenerUsuariosSincronizados } from './utils/authStorage';
+import { apiAuth, apiProductos, guardarToken, limpiarToken, obtenerToken } from './services/api';
 
 import '@fortawesome/fontawesome-free/css/all.min.css';
 import './App.css';
@@ -80,10 +81,55 @@ function App() {
     }
   }, []);
 
+  const refrescarDesdeBackend = useCallback(async () => {
+    try {
+      const productosApi = await apiProductos.listar();
+      if (Array.isArray(productosApi) && productosApi.length > 0) {
+        setProductos(productosApi);
+        localStorage.setItem('productosGamerZone', JSON.stringify(productosApi));
+      }
+    } catch {
+      // Si el backend no está levantado, mantener catálogo local sincronizado
+    }
+
+    const token = obtenerToken();
+    if (token) {
+      try {
+        const perfil = await apiAuth.me();
+        if (perfil) {
+          localStorage.setItem('usuarioGamerZone', JSON.stringify(perfil));
+          if (esUsuarioAdmin(perfil)) {
+            localStorage.setItem('adminAutenticadoGamerZone', 'true');
+          } else {
+            localStorage.removeItem('adminAutenticadoGamerZone');
+          }
+          setUsuario(perfil);
+        }
+      } catch (err) {
+        if (err && (err.status === 401 || err.status === 403)) {
+          limpiarToken();
+          localStorage.removeItem('usuarioGamerZone');
+          localStorage.removeItem('adminAutenticadoGamerZone');
+          setUsuario(null);
+        }
+      }
+    }
+  }, []);
+
   useEffect(() => {
+    let activo = true;
+    const cargar = async () => {
+      if (activo) {
+        await refrescarDesdeBackend();
+      }
+    };
+    cargar();
     window.addEventListener('storage', sincronizarTodo);
-    return () => window.removeEventListener('storage', sincronizarTodo);
-  }, [sincronizarTodo]);
+    return () => {
+      activo = false;
+      window.removeEventListener('storage', sincronizarTodo);
+    };
+  }, [sincronizarTodo, refrescarDesdeBackend]);
 
   const esAdmin = Boolean(
     esUsuarioAdmin(usuario) ||
@@ -144,20 +190,26 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleAuthExitoso = (datosUsuario) => {
+  const handleAuthExitoso = (datosUsuario, token = null) => {
+    if (token) {
+      guardarToken(token);
+    }
+
     let objetoUsuario =
       typeof datosUsuario === 'object'
-        ? datosUsuario
+        ? { ...datosUsuario }
         : { nombre: datosUsuario, email: datosUsuario };
 
-    const lista = obtenerUsuariosSincronizados();
-    const coincidencia = lista.find(
-      (u) =>
-        (u.email && u.email.toLowerCase() === (objetoUsuario.email || '').toLowerCase()) ||
-        (u.nombre && u.nombre.toLowerCase() === (objetoUsuario.nombre || '').toLowerCase())
-    );
-    if (coincidencia) {
-      objetoUsuario = { ...objetoUsuario, ...coincidencia };
+    if (!token) {
+      const lista = obtenerUsuariosSincronizados();
+      const coincidencia = lista.find(
+        (u) =>
+          (u.email && u.email.toLowerCase() === (objetoUsuario.email || '').toLowerCase()) ||
+          (u.nombre && u.nombre.toLowerCase() === (objetoUsuario.nombre || '').toLowerCase())
+      );
+      if (coincidencia) {
+        objetoUsuario = { ...objetoUsuario, ...coincidencia };
+      }
     }
 
     const esAdminDetectado = esUsuarioAdmin(objetoUsuario);
@@ -184,6 +236,7 @@ function App() {
 
   const handleCerrarSesion = () => {
     setUsuario(null);
+    limpiarToken();
     localStorage.removeItem('usuarioGamerZone');
     localStorage.removeItem('adminAutenticadoGamerZone');
     sincronizarTodo();
@@ -348,7 +401,10 @@ function App() {
           usuario={usuario}
           irALogin={() => navegarA('login')}
           irARegistro={() => navegarA('registro')}
-          onCompraCompletada={() => sincronizarTodo()}
+          onCompraCompletada={() => {
+            sincronizarTodo();
+            refrescarDesdeBackend();
+          }}
         />
       )}
     </div>

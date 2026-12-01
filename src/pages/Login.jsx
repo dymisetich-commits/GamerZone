@@ -5,6 +5,7 @@ import {
   normalizarRut,
   esUsuarioAdmin
 } from '../utils/authStorage';
+import { apiAuth, guardarToken } from '../services/api';
 
 const Login = ({ irARegistro, alIniciarSesion }) => {
   const [credenciales, setCredenciales] = useState({
@@ -12,6 +13,7 @@ const Login = ({ irARegistro, alIniciarSesion }) => {
     password: ''
   });
   const [error, setError] = useState('');
+  const [cargando, setCargando] = useState(false);
 
   const handleChange = (e) => {
     setCredenciales({
@@ -21,7 +23,7 @@ const Login = ({ irARegistro, alIniciarSesion }) => {
     setError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const busquedaLimpia = credenciales.usuarioOEmail.trim().toLowerCase();
     const busquedaRut = normalizarRut(credenciales.usuarioOEmail);
@@ -30,6 +32,33 @@ const Login = ({ irARegistro, alIniciarSesion }) => {
     if (!busquedaLimpia || !passIngresada) {
       setError('Por favor ingresa tu correo/usuario y contraseña.');
       return;
+    }
+
+    setCargando(true);
+    try {
+      const res = await apiAuth.login(credenciales.usuarioOEmail.trim(), passIngresada);
+      if (res?.token && res?.usuario) {
+        guardarToken(res.token);
+        const esAdminDetectado = esUsuarioAdmin(res.usuario);
+        localStorage.setItem('usuarioGamerZone', JSON.stringify(res.usuario));
+        if (esAdminDetectado) {
+          localStorage.setItem('adminAutenticadoGamerZone', 'true');
+        } else {
+          localStorage.removeItem('adminAutenticadoGamerZone');
+        }
+        if (alIniciarSesion) {
+          alIniciarSesion(res.usuario, res.token);
+        }
+        return;
+      }
+    } catch (apiErr) {
+      if (!apiErr?.esErrorRed) {
+        setError(apiErr?.message || 'Credenciales inválidas.');
+        setCargando(false);
+        return;
+      }
+    } finally {
+      setCargando(false);
     }
 
     try {
@@ -163,6 +192,7 @@ const Login = ({ irARegistro, alIniciarSesion }) => {
 
           <Boton
             type="submit"
+            disabled={cargando}
             className="btn-primary"
             style={{
               backgroundColor: '#0070f3',
@@ -171,12 +201,13 @@ const Login = ({ irARegistro, alIniciarSesion }) => {
               borderRadius: '8px',
               fontWeight: '700',
               fontSize: '1rem',
-              cursor: 'pointer',
+              cursor: cargando ? 'wait' : 'pointer',
               border: 'none',
-              marginTop: '8px'
+              marginTop: '8px',
+              opacity: cargando ? 0.75 : 1
             }}
           >
-            Ingresar
+            {cargando ? 'Ingresando...' : 'Ingresar'}
           </Boton>
         </form>
 

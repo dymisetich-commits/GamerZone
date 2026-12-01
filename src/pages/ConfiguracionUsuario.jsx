@@ -3,6 +3,7 @@ import Boton from '../components/atoms/Boton';
 import ModalNotificacion from '../components/molecules/ModalNotificacion';
 import { DIVISION_CHILE } from '../data/divisionChile';
 import { obtenerUsuariosSincronizados, guardarUsuariosSincronizados } from '../utils/authStorage';
+import { apiUsuarios, guardarToken, obtenerToken } from '../services/api';
 
 const cargarPerfilInicial = (usuario) => {
   try {
@@ -75,12 +76,44 @@ const ConfiguracionUsuario = ({ usuario, alActualizarUsuario }) => {
     });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!datosPerfil.nombre.trim()) {
       alert('Por favor ingresa un nombre de usuario válido.');
       return;
+    }
+
+    if (obtenerToken()) {
+      try {
+        const res = await apiUsuarios.actualizarPerfil({
+          nombre: datosPerfil.nombre.trim(),
+          email: datosPerfil.email.trim().toLowerCase(),
+          password: datosPerfil.clave,
+          direccion: datosPerfil.direccion.trim(),
+          region: datosPerfil.region,
+          provincia: datosPerfil.provincia,
+          comuna: datosPerfil.comuna
+        });
+
+        if (res?.usuario) {
+          if (res.token) guardarToken(res.token);
+          localStorage.setItem('usuarioGamerZone', JSON.stringify(res.usuario));
+          if (alActualizarUsuario) {
+            alActualizarUsuario(res.usuario.nombre);
+          }
+          setModalNotificacion({
+            titulo: '⚙️ ¡Perfil Actualizado!',
+            mensaje: 'Tus datos de usuario, contraseña y dirección de entrega se guardaron en el servidor.'
+          });
+          return;
+        }
+      } catch (apiErr) {
+        if (!apiErr?.esErrorRed) {
+          alert(apiErr?.message || 'No se pudo actualizar el perfil.');
+          return;
+        }
+      }
     }
 
     try {

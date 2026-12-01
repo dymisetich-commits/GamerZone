@@ -3,20 +3,22 @@ import Boton from '../components/atoms/Boton';
 import ModalBoleta from '../components/molecules/ModalBoleta';
 import { FALLBACK_GAME_IMAGE, handleImageError } from '../data/productosData';
 import { descargarBoletaPDF } from '../utils/boletaPdf';
+import { apiBoletas, obtenerToken } from '../services/api';
 
 const HistorialCompras = ({ usuario, irATienda }) => {
   const [compras, setCompras] = useState([]);
   const [ordenSeleccionada, setOrdenSeleccionada] = useState(null);
 
   useEffect(() => {
-    const cargarHistorial = () => {
+    let activo = true;
+
+    const cargarHistorialLocal = () => {
       try {
         const historialTotal = JSON.parse(localStorage.getItem('historialComprasGamerZone')) || [];
         const usuariosLocales = JSON.parse(localStorage.getItem('usuariosGamerZone')) || [];
 
         let miEmail = '';
         let miNombre = '';
-        let miRut = '';
 
         if (typeof usuario === 'string') {
           if (usuario.includes('@')) miEmail = usuario.toLowerCase().trim();
@@ -24,7 +26,6 @@ const HistorialCompras = ({ usuario, irATienda }) => {
         } else if (usuario && typeof usuario === 'object') {
           miEmail = String(usuario.email || '').toLowerCase().trim();
           miNombre = String(usuario.nombre || usuario.usuario || '').toLowerCase().trim();
-          miRut = usuario.rut || '';
         }
 
         const uEncontrado = usuariosLocales.find(
@@ -36,7 +37,6 @@ const HistorialCompras = ({ usuario, irATienda }) => {
         if (uEncontrado) {
           if (!miEmail) miEmail = String(uEncontrado.email || '').toLowerCase().trim();
           if (!miNombre) miNombre = String(uEncontrado.nombre || '').toLowerCase().trim();
-          if (!miRut) miRut = uEncontrado.rut || '';
         }
 
         const misCompras = historialTotal.filter((boleta) => {
@@ -51,13 +51,33 @@ const HistorialCompras = ({ usuario, irATienda }) => {
           );
         });
 
-        setCompras(misCompras);
+        if (activo) setCompras(misCompras);
       } catch (e) {
         console.error('Error al cargar historial:', e);
       }
     };
 
-    cargarHistorial();
+    const cargar = async () => {
+      if (obtenerToken()) {
+        try {
+          const boletasApi = await apiBoletas.misBoletas();
+          if (activo && Array.isArray(boletasApi)) {
+            setCompras(boletasApi);
+            return;
+          }
+        } catch (err) {
+          if (!err?.esErrorRed) {
+            console.error('Error al obtener historial desde API:', err);
+          }
+        }
+      }
+      cargarHistorialLocal();
+    };
+
+    cargar();
+    return () => {
+      activo = false;
+    };
   }, [usuario]);
 
   const resolverOrdenConRut = (compra) => {

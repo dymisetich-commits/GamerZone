@@ -4,6 +4,7 @@ import ModalNotificacion from '../components/molecules/ModalNotificacion';
 import { DIVISION_CHILE } from '../data/divisionChile';
 import { validarRut, formatearRut } from '../utils/validaRut';
 import { obtenerUsuariosSincronizados, guardarUsuariosSincronizados } from '../utils/authStorage';
+import { apiAuth, guardarToken } from '../services/api';
 
 const Registro = ({ irALogin, alRegistrar }) => {
   const [formData, setFormData] = useState({
@@ -78,7 +79,7 @@ const Registro = ({ irALogin, alRegistrar }) => {
     });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!esRutValido) {
@@ -114,6 +115,36 @@ const Registro = ({ irALogin, alRegistrar }) => {
     }
 
     const passFinal = formData.password.trim();
+
+    try {
+      const res = await apiAuth.register({
+        nombre: formData.nombre.trim(),
+        rut: formData.rut.trim(),
+        email: formData.email.trim().toLowerCase(),
+        direccion: formData.direccion.trim(),
+        region: formData.region,
+        provincia: formData.provincia,
+        comuna: formData.comuna,
+        password: passFinal
+      });
+
+      if (res?.token && res?.usuario) {
+        guardarToken(res.token);
+        localStorage.setItem('usuarioGamerZone', JSON.stringify(res.usuario));
+        if (alRegistrar) {
+          alRegistrar(res.usuario, res.token);
+        }
+        return;
+      }
+    } catch (apiErr) {
+      if (!apiErr?.esErrorRed) {
+        setModalNotificacion({
+          titulo: '⚠️ Error en el Registro',
+          mensaje: apiErr?.message || 'No se pudo completar el registro.'
+        });
+        return;
+      }
+    }
 
     const nuevoUsuario = {
       id: Date.now(),

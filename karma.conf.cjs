@@ -91,6 +91,7 @@ module.exports = function (config) {
       loader: { '.js': 'jsx', '.jsx': 'jsx' },
       target: 'es2020',
       sourcemap: 'both',
+      define: { 'import.meta.env': '{}' },
       plugins: [customGamerZoneInstrumenter()]
     },
     reporters: ['progress', 'coverage'],
