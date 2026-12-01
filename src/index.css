@@ -1,0 +1,46 @@
+:root {
+  --fuente-principal: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --color-azul-gamer: #38bdf8;
+  --color-azul-principal: #0070f3;
+  --color-azul-hover: #005ad1;
+  --celeste-electrico: #00d2ff;
+  --color-dark: #0f172a;
+  --color-fondo: #f8fafc;
+  --color-texto: #0f172a;
+
+  font-family: var(--fuente-principal);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  background-color: var(--color-fondo);
+  color: var(--color-texto);
+}
+
+#root {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  overflow-x: hidden;
+}
