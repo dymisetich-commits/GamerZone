@@ -1,4 +1,4 @@
-# GamerZone Frontend — React + Vite (DSY1104)
+# GamerZone Frontend — React + Vite
 
 Aplicación web de comercio electrónico de videojuegos construida con **React 19**, **Vite 8**, **Bootstrap 5** y arquitectura **Atomic Design**, conectada al backend REST independiente (`gamerzone-backend` en Spring Boot 3).
 
