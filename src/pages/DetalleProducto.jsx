@@ -3,15 +3,27 @@ import PlantillaPrincipal from '../components/templates/PlantillaPrincipal';
 import Boton from '../components/atoms/Boton';
 import Input from '../components/atoms/Input';
 import ModalNotificacion from '../components/molecules/ModalNotificacion';
-import { FALLBACK_GAME_IMAGE, handleImageError, productosData } from '../data/productosData';
+import { FALLBACK_GAME_IMAGE, handleImageError } from '../data/productosData';
 
 const DetalleProducto = ({ producto, alAgregarAlCarrito, volverAProductos }) => {
-  const item = producto || productosData[0];
+  const item = producto;
 
   const [cantidad, setCantidad] = useState(1);
   const [modalData, setModalData] = useState(null);
 
-  const stockDisponible = item.stock !== undefined ? Number(item.stock) : 10;
+  if (!item) {
+    return (
+      <PlantillaPrincipal>
+        <div role="alert" style={{ padding: '48px 20px', textAlign: 'center' }}>
+          <h2>Producto no disponible</h2>
+          <p>Selecciona un producto disponible en el catálogo del servidor.</p>
+          <Boton type="button" onClick={volverAProductos}>Volver al catálogo</Boton>
+        </div>
+      </PlantillaPrincipal>
+    );
+  }
+
+  const stockDisponible = Number(item.stock || 0);
   const sinStock = stockDisponible <= 0;
 
   const formatPrecio = (precio) => {
@@ -41,9 +53,7 @@ const DetalleProducto = ({ producto, alAgregarAlCarrito, volverAProductos }) => 
   const tituloMostrar = item.titulo || item.nombre || 'Producto Gamer';
   const categoriaMostrar = item.categoria || 'Videojuegos';
   const plataformaMostrar = item.plataforma || 'Multiplataforma';
-  const descripcionMostrar =
-    item.descripcion ||
-    'Disfruta de este increíble juego en tu consola favorita. Compra 100% segura con la garantía oficial de GamerZone.';
+  const descripcionMostrar = item.descripcion || '';
 
   return (
     <PlantillaPrincipal>

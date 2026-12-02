@@ -11,34 +11,15 @@ const ModalDetalleBoleta = ({
 }) => {
   if (!orden) return null;
 
-  const usuariosLocales = JSON.parse(localStorage.getItem('usuariosGamerZone') || '[]');
-  const usuarioSesion = JSON.parse(
-    localStorage.getItem('usuarioGamerZone') ||
-    localStorage.getItem('usuarioSesionGamerZone') ||
-    '{}'
-  );
-
-  const emailCliente = orden.email || orden.datosEntrega?.email || usuarioSesion.email || 'No registrado';
+  const emailCliente = orden.email || orden.datosEntrega?.email || 'No registrado';
   const nombreCliente =
-    orden.usuario || orden.cliente || orden.datosEntrega?.nombre || usuarioSesion.nombre || 'Cliente GamerZone';
-
-  const usuarioEncontrado = usuariosLocales.find(
-    (u) =>
-      (emailCliente !== 'No registrado' &&
-        String(u.email || '').toLowerCase().trim() === String(emailCliente).toLowerCase().trim()) ||
-      (nombreCliente &&
-        String(u.nombre || '').toLowerCase().trim() === String(nombreCliente).toLowerCase().trim())
-  );
+    orden.usuario || orden.cliente || orden.datosEntrega?.nombre || 'Cliente GamerZone';
 
   let rutCliente = 'Sin R.U.T.';
   if (orden.rut && orden.rut !== '11.111.111-1' && orden.rut !== 'Sin R.U.T.' && orden.rut !== 'Sin RUT') {
     rutCliente = orden.rut;
   } else if (orden.datosEntrega?.rut && orden.datosEntrega.rut !== '11.111.111-1') {
     rutCliente = orden.datosEntrega.rut;
-  } else if (usuarioEncontrado?.rut) {
-    rutCliente = usuarioEncontrado.rut;
-  } else if (usuarioSesion?.rut) {
-    rutCliente = usuarioSesion.rut;
   }
 
   const listaProductos = orden.productos || orden.items || orden.carrito || [];
@@ -62,7 +43,7 @@ const ModalDetalleBoleta = ({
 
   const montoNeto = Math.round(totalBruto / 1.19);
   const montoIVA = totalBruto - montoNeto;
-  const numBoleta = orden.numBoleta || orden.idBoleta || orden.id || '161906';
+  const numBoleta = orden.numBoleta || orden.idBoleta || orden.id || 'N/A';
   const activa = esBoletaActiva(orden);
   const estadoTexto = orden.estado || 'Emitida';
 

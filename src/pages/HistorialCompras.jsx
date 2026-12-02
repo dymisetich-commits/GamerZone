@@ -3,112 +3,35 @@ import Boton from '../components/atoms/Boton';
 import ModalBoleta from '../components/molecules/ModalBoleta';
 import { FALLBACK_GAME_IMAGE, handleImageError } from '../data/productosData';
 import { descargarBoletaPDF } from '../utils/boletaPdf';
-import { apiBoletas, obtenerToken } from '../services/api';
+import { apiBoletas } from '../services/api';
 
-const HistorialCompras = ({ usuario, irATienda }) => {
+const HistorialCompras = ({ irATienda }) => {
   const [compras, setCompras] = useState([]);
+  const [error, setError] = useState('');
+  const [cargando, setCargando] = useState(true);
   const [ordenSeleccionada, setOrdenSeleccionada] = useState(null);
 
   useEffect(() => {
     let activo = true;
 
-    const cargarHistorialLocal = () => {
-      try {
-        const historialTotal = JSON.parse(localStorage.getItem('historialComprasGamerZone')) || [];
-        const usuariosLocales = JSON.parse(localStorage.getItem('usuariosGamerZone')) || [];
-
-        let miEmail = '';
-        let miNombre = '';
-
-        if (typeof usuario === 'string') {
-          if (usuario.includes('@')) miEmail = usuario.toLowerCase().trim();
-          else miNombre = usuario.toLowerCase().trim();
-        } else if (usuario && typeof usuario === 'object') {
-          miEmail = String(usuario.email || '').toLowerCase().trim();
-          miNombre = String(usuario.nombre || usuario.usuario || '').toLowerCase().trim();
-        }
-
-        const uEncontrado = usuariosLocales.find(
-          (u) =>
-            (miEmail && String(u.email || '').toLowerCase().trim() === miEmail) ||
-            (miNombre && String(u.nombre || '').toLowerCase().trim() === miNombre)
-        );
-
-        if (uEncontrado) {
-          if (!miEmail) miEmail = String(uEncontrado.email || '').toLowerCase().trim();
-          if (!miNombre) miNombre = String(uEncontrado.nombre || '').toLowerCase().trim();
-        }
-
-        const misCompras = historialTotal.filter((boleta) => {
-          const bUser = String(boleta.usuario || boleta.cliente || '').toLowerCase().trim();
-          const bEmail = String(boleta.email || boleta.datosEntrega?.email || '').toLowerCase().trim();
-
-          if (!miEmail && !miNombre) return true;
-
-          return (
-            (miEmail && (bEmail === miEmail || bUser === miEmail)) ||
-            (miNombre && (bUser === miNombre || bUser.includes(miNombre) || miNombre.includes(bUser)))
-          );
-        });
-
-        if (activo) setCompras(misCompras);
-      } catch (e) {
-        console.error('Error al cargar historial:', e);
-      }
-    };
-
     const cargar = async () => {
-      if (obtenerToken()) {
-        try {
-          const boletasApi = await apiBoletas.misBoletas();
-          if (activo && Array.isArray(boletasApi)) {
-            setCompras(boletasApi);
-            return;
-          }
-        } catch (err) {
-          if (!err?.esErrorRed) {
-            console.error('Error al obtener historial desde API:', err);
-          }
-        }
+      try {
+        const boletasApi = await apiBoletas.misBoletas();
+        if (activo) setCompras(Array.isArray(boletasApi) ? boletasApi : []);
+      } catch (err) {
+        if (activo) setError(err.message || 'No se pudo cargar el historial desde el servidor.');
+      } finally {
+        if (activo) setCargando(false);
       }
-      cargarHistorialLocal();
     };
 
     cargar();
     return () => {
       activo = false;
     };
-  }, [usuario]);
+  }, []);
 
-  const resolverOrdenConRut = (compra) => {
-    const usuariosLocales = JSON.parse(localStorage.getItem('usuariosGamerZone')) || [];
-    const miEmail = typeof usuario === 'object' ? usuario?.email : typeof usuario === 'string' && usuario.includes('@') ? usuario : '';
-    const miNombre = typeof usuario === 'object' ? usuario?.nombre : typeof usuario === 'string' && !usuario.includes('@') ? usuario : '';
-
-    const uEncontrado = usuariosLocales.find(
-      (u) =>
-        (miEmail && String(u.email || '').toLowerCase().trim() === String(miEmail).toLowerCase().trim()) ||
-        (miNombre && String(u.nombre || '').toLowerCase().trim() === String(miNombre).toLowerCase().trim())
-    );
-
-    const rutReal =
-      (typeof usuario === 'object' && usuario?.rut) ||
-      uEncontrado?.rut ||
-      compra.rut ||
-      compra.datosEntrega?.rut ||
-      'Sin R.U.T.';
-
-    return {
-      ...compra,
-      rut: rutReal,
-      email: compra.email || miEmail || uEncontrado?.email || 'No registrado',
-      rutCliente: rutReal,
-      datosEntrega: {
-        ...compra.datosEntrega,
-        rut: rutReal
-      }
-    };
-  };
+  const resolverOrdenConRut = (compra) => compra;
 
   const handleAbrirBoleta = (compra) => {
     setOrdenSeleccionada(resolverOrdenConRut(compra));
@@ -130,7 +53,11 @@ const HistorialCompras = ({ usuario, irATienda }) => {
           </p>
         </div>
 
-        {compras.length === 0 ? (
+        {cargando ? (
+          <p role="status" style={{ textAlign: 'center' }}>Cargando historial desde el servidor…</p>
+        ) : error ? (
+          <p role="alert" style={{ textAlign: 'center' }}>{error}</p>
+        ) : compras.length === 0 ? (
           <div style={{ textAlign: 'center', backgroundColor: '#ffffff', padding: '50px 20px', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
             <div style={{ fontSize: '3rem', marginBottom: '15px' }}>🎮</div>
             <h3 style={{ color: '#0f172a', margin: '0 0 10px 0', fontSize: '1.4rem', fontWeight: '700' }}>

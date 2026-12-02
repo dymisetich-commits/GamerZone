@@ -18,8 +18,7 @@ import HistorialCompras from './pages/HistorialCompras';
 import ConfiguracionUsuario from './pages/ConfiguracionUsuario';
 import AdminDashboard from './pages/AdminDashboard';
 
-import { sincronizarCatalogoInicial } from './data/productosData';
-import { esUsuarioAdmin, obtenerUsuariosSincronizados } from './utils/authStorage';
+import { esUsuarioAdmin } from './utils/authStorage';
 import { apiAuth, apiProductos, guardarToken, limpiarToken, obtenerToken } from './services/api';
 
 import '@fortawesome/fontawesome-free/css/all.min.css';
@@ -33,83 +32,40 @@ function App() {
   const [seccionActiva, setSeccionActiva] = useState('home');
   const [categoriaSeleccionada, setCategoriaSeleccionada] = useState('Todas');
 
-  const [productos, setProductos] = useState(() => sincronizarCatalogoInicial());
-
-  const [usuario, setUsuario] = useState(() => {
-    try {
-      const sesionRaw = localStorage.getItem('usuarioGamerZone');
-      if (!sesionRaw) return null;
-      const parsed = JSON.parse(sesionRaw);
-      return typeof parsed === 'object' ? parsed : { nombre: parsed };
-    } catch {
-      return null;
-    }
-  });
+  const [productos, setProductos] = useState([]);
+  const [cargandoCatalogo, setCargandoCatalogo] = useState(true);
+  const [errorCatalogo, setErrorCatalogo] = useState('');
+  const [usuario, setUsuario] = useState(null);
 
   const [productoSeleccionado, setProductoSeleccionado] = useState(null);
-
-  const sincronizarTodo = useCallback(() => {
-    try {
-      obtenerUsuariosSincronizados();
-      setProductos(sincronizarCatalogoInicial());
-
-      const sesionRaw = localStorage.getItem('usuarioGamerZone');
-      const esAdminAuth = localStorage.getItem('adminAutenticadoGamerZone') === 'true';
-
-      if (sesionRaw) {
-        let userObj = JSON.parse(sesionRaw);
-        if (typeof userObj !== 'object') {
-          userObj = { nombre: userObj };
-        }
-        if (esAdminAuth) {
-          userObj.esAdmin = true;
-          userObj.rol = 'admin';
-        }
-        setUsuario(userObj);
-      } else if (esAdminAuth) {
-        setUsuario({
-          nombre: 'Administrador',
-          email: 'admin@gamerzone.cl',
-          rol: 'admin',
-          esAdmin: true
-        });
-      } else {
-        setUsuario(null);
-      }
-    } catch (e) {
-      console.error('Error al sincronizar estado global:', e);
-    }
-  }, []);
 
   const refrescarDesdeBackend = useCallback(async () => {
     try {
       const productosApi = await apiProductos.listar();
-      if (Array.isArray(productosApi) && productosApi.length > 0) {
-        setProductos(productosApi);
-        localStorage.setItem('productosGamerZone', JSON.stringify(productosApi));
-      }
-    } catch {
+      setProductos(Array.isArray(productosApi) ? productosApi : []);
+      setErrorCatalogo('');
+      setCargandoCatalogo(false);
+    } catch (err) {
+      setProductos([]);
+      setErrorCatalogo(err.message || 'No se pudo cargar el catálogo desde el servidor.');
+      setCargandoCatalogo(false);
       // Si el backend no está levantado, mantener catálogo local sincronizado
     }
 
     const token = obtenerToken();
+    if (!token) {
+      setUsuario(null);
+      return;
+    }
     if (token) {
       try {
         const perfil = await apiAuth.me();
-        if (perfil) {
-          localStorage.setItem('usuarioGamerZone', JSON.stringify(perfil));
-          if (esUsuarioAdmin(perfil)) {
-            localStorage.setItem('adminAutenticadoGamerZone', 'true');
-          } else {
-            localStorage.removeItem('adminAutenticadoGamerZone');
-          }
-          setUsuario(perfil);
-        }
+        if (perfil) setUsuario(perfil);
       } catch (err) {
         if (err && (err.status === 401 || err.status === 403)) {
           limpiarToken();
-          localStorage.removeItem('usuarioGamerZone');
-          localStorage.removeItem('adminAutenticadoGamerZone');
+          setUsuario(null);
+        } else {
           setUsuario(null);
         }
       }
@@ -124,16 +80,13 @@ function App() {
       }
     };
     cargar();
-    window.addEventListener('storage', sincronizarTodo);
     return () => {
       activo = false;
-      window.removeEventListener('storage', sincronizarTodo);
     };
-  }, [sincronizarTodo, refrescarDesdeBackend]);
+  }, [refrescarDesdeBackend]);
 
   const esAdmin = Boolean(
-    esUsuarioAdmin(usuario) ||
-      localStorage.getItem('adminAutenticadoGamerZone') === 'true'
+    obtenerToken() && esUsuarioAdmin(usuario)
   );
 
   const nombreUsuario =
@@ -142,7 +95,7 @@ function App() {
       : usuario;
 
   const agregarAlCarrito = (producto, cantidad = 1) => {
-    const stockDisponible = producto.stock !== undefined ? Number(producto.stock) : 99;
+    const stockDisponible = Number(producto.stock ?? 0);
     if (stockDisponible <= 0) return;
 
     setCarrito((prev) => {
@@ -162,7 +115,7 @@ function App() {
       prev
         .map((item) => {
           if (item.id !== id) return item;
-          const stockMax = item.stock !== undefined ? Number(item.stock) : 99;
+          const stockMax = Number(item.stock ?? 0);
           const nuevaCant = Math.min(stockMax, item.cantidad + delta);
           return nuevaCant > 0 ? { ...item, cantidad: nuevaCant } : null;
         })
@@ -184,7 +137,6 @@ function App() {
   };
 
   const handleIngresarAdmin = () => {
-    sincronizarTodo();
     setVistaActual('admin');
     setSeccionActiva('admin');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -200,33 +152,12 @@ function App() {
         ? { ...datosUsuario }
         : { nombre: datosUsuario, email: datosUsuario };
 
-    if (!token) {
-      const lista = obtenerUsuariosSincronizados();
-      const coincidencia = lista.find(
-        (u) =>
-          (u.email && u.email.toLowerCase() === (objetoUsuario.email || '').toLowerCase()) ||
-          (u.nombre && u.nombre.toLowerCase() === (objetoUsuario.nombre || '').toLowerCase())
-      );
-      if (coincidencia) {
-        objetoUsuario = { ...objetoUsuario, ...coincidencia };
-      }
-    }
+    if (!token) return;
 
     const esAdminDetectado = esUsuarioAdmin(objetoUsuario);
 
-    if (esAdminDetectado) {
-      objetoUsuario.esAdmin = true;
-      objetoUsuario.rol = 'admin';
-      localStorage.setItem('adminAutenticadoGamerZone', 'true');
-    } else {
-      localStorage.removeItem('adminAutenticadoGamerZone');
-    }
-
     setUsuario(objetoUsuario);
-    localStorage.setItem('usuarioGamerZone', JSON.stringify(objetoUsuario));
-
     if (esAdminDetectado) {
-      sincronizarTodo();
       setVistaActual('admin');
       setSeccionActiva('admin');
     } else {
@@ -237,14 +168,11 @@ function App() {
   const handleCerrarSesion = () => {
     setUsuario(null);
     limpiarToken();
-    localStorage.removeItem('usuarioGamerZone');
-    localStorage.removeItem('adminAutenticadoGamerZone');
-    sincronizarTodo();
+    refrescarDesdeBackend();
     navegarA('home');
   };
 
   const navegarA = (nuevaVista, idSeccion = null) => {
-    sincronizarTodo();
     setVistaActual(nuevaVista);
     setSeccionActiva(idSeccion || nuevaVista);
 
@@ -321,6 +249,8 @@ function App() {
         {vistaActual === 'productos' ? (
           <Productos
             productos={productos}
+            cargando={cargandoCatalogo}
+            error={errorCatalogo}
             agregarAlCarrito={agregarAlCarrito}
             verDetalle={handleVerDetalle}
             categoriaInicial={categoriaSeleccionada}
@@ -341,14 +271,9 @@ function App() {
           />
         ) : vistaActual === 'configuracion' ? (
           <ConfiguracionUsuario
-            usuario={nombreUsuario}
-            alActualizarUsuario={(nuevoNombre) => {
-              setUsuario((prev) =>
-                typeof prev === 'object' && prev !== null
-                  ? { ...prev, nombre: nuevoNombre }
-                  : nuevoNombre
-              );
-              sincronizarTodo();
+            usuario={usuario}
+            alActualizarUsuario={() => {
+              refrescarDesdeBackend();
             }}
           />
         ) : vistaActual === 'login' ? (
@@ -364,10 +289,12 @@ function App() {
         ) : (
           <>
             <div className="gz-hero-wrapper">
-              <Hero onVerCatalogo={() => navegarA('productos')} />
+              <Hero productos={productos} onVerCatalogo={() => navegarA('productos')} />
             </div>
             <Productos
               productos={productos}
+              cargando={cargandoCatalogo}
+              error={errorCatalogo}
               limite={5}
               agregarAlCarrito={agregarAlCarrito}
               verCatalogoCompleto={() => {
@@ -402,7 +329,6 @@ function App() {
           irALogin={() => navegarA('login')}
           irARegistro={() => navegarA('registro')}
           onCompraCompletada={() => {
-            sincronizarTodo();
             refrescarDesdeBackend();
           }}
         />

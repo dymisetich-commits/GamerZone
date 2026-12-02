@@ -2,37 +2,13 @@ import React, { useState } from 'react';
 import Boton from '../components/atoms/Boton';
 import ModalNotificacion from '../components/molecules/ModalNotificacion';
 import { DIVISION_CHILE } from '../data/divisionChile';
-import { obtenerUsuariosSincronizados, guardarUsuariosSincronizados } from '../utils/authStorage';
 import { apiUsuarios, guardarToken, obtenerToken } from '../services/api';
 
-const cargarPerfilInicial = (usuario) => {
-  try {
-    const usuarioGuardado = JSON.parse(localStorage.getItem('usuarioGamerZone')) || {};
-    const nombreActual = typeof usuario === 'string' ? usuario : usuarioGuardado.nombre || '';
-
-    return {
-      nombre: usuarioGuardado.nombre || nombreActual || '',
-      email: usuarioGuardado.email || '',
-      clave: usuarioGuardado.clave || usuarioGuardado.password || '',
-      direccion: usuarioGuardado.direccion || '',
-      region: usuarioGuardado.region || 'Región Metropolitana de Santiago',
-      provincia: usuarioGuardado.provincia || 'Santiago',
-      comuna: usuarioGuardado.comuna || 'Santiago'
-    };
-  } catch (e) {
-    console.error('Error al cargar datos del usuario:', e);
-    return {
-      nombre: typeof usuario === 'string' ? usuario : '',
-      email: '',
-      clave: '',
-      direccion: '',
-      region: 'Región Metropolitana de Santiago',
-      provincia: 'Santiago',
-      comuna: 'Santiago'
-    };
-  }
-};
-
+const cargarPerfilInicial = (usuario) => ({
+  nombre: usuario?.nombre || '', email: usuario?.email || '', clave: '',
+  direccion: usuario?.direccion || '', region: usuario?.region || 'Región Metropolitana de Santiago',
+  provincia: usuario?.provincia || 'Santiago', comuna: usuario?.comuna || 'Santiago'
+});
 const ConfiguracionUsuario = ({ usuario, alActualizarUsuario }) => {
   const [datosPerfil, setDatosPerfil] = useState(() => cargarPerfilInicial(usuario));
 
@@ -84,8 +60,11 @@ const ConfiguracionUsuario = ({ usuario, alActualizarUsuario }) => {
       return;
     }
 
-    if (obtenerToken()) {
-      try {
+    if (!obtenerToken()) {
+      alert('Inicia sesion nuevamente para actualizar tu perfil.');
+      return;
+    }
+    try {
         const res = await apiUsuarios.actualizarPerfil({
           nombre: datosPerfil.nombre.trim(),
           email: datosPerfil.email.trim().toLowerCase(),
@@ -98,66 +77,21 @@ const ConfiguracionUsuario = ({ usuario, alActualizarUsuario }) => {
 
         if (res?.usuario) {
           if (res.token) guardarToken(res.token);
-          localStorage.setItem('usuarioGamerZone', JSON.stringify(res.usuario));
           if (alActualizarUsuario) {
             alActualizarUsuario(res.usuario.nombre);
           }
           setModalNotificacion({
-            titulo: '⚙️ ¡Perfil Actualizado!',
+            titulo: '™ ¡Perfil Actualizado!',
             mensaje: 'Tus datos de usuario, contraseña y dirección de entrega se guardaron en el servidor.'
           });
           return;
         }
-      } catch (apiErr) {
-        if (!apiErr?.esErrorRed) {
-          alert(apiErr?.message || 'No se pudo actualizar el perfil.');
-          return;
-        }
-      }
+    } catch (apiErr) {
+      alert(apiErr?.message || 'No se pudo actualizar el perfil.');
+      return;
     }
 
-    try {
-      const usuarioGuardado = JSON.parse(localStorage.getItem('usuarioGamerZone')) || {};
-      const emailAnterior = String(usuarioGuardado.email || '').toLowerCase().trim();
-      const nuevoEmail = datosPerfil.email.trim().toLowerCase();
 
-      const datosActualizados = {
-        ...usuarioGuardado,
-        nombre: datosPerfil.nombre.trim(),
-        email: nuevoEmail,
-        clave: datosPerfil.clave,
-        password: datosPerfil.clave,
-        direccion: datosPerfil.direccion.trim(),
-        region: datosPerfil.region,
-        provincia: datosPerfil.provincia,
-        comuna: datosPerfil.comuna
-      };
-
-      localStorage.setItem('usuarioGamerZone', JSON.stringify(datosActualizados));
-
-      // Sincronizar también en usuariosGamerZone para mantener credenciales actualizadas
-      const lista = obtenerUsuariosSincronizados();
-      const listaActualizada = lista.map((u) => {
-        const uEmail = String(u.email || '').toLowerCase().trim();
-        if ((usuarioGuardado.id && u.id === usuarioGuardado.id) || (emailAnterior && uEmail === emailAnterior)) {
-          return { ...u, ...datosActualizados };
-        }
-        return u;
-      });
-      guardarUsuariosSincronizados(listaActualizada);
-
-      if (alActualizarUsuario) {
-        alActualizarUsuario(datosPerfil.nombre.trim());
-      }
-
-      setModalNotificacion({
-        titulo: '⚙️ ¡Perfil Actualizado!',
-        mensaje: 'Tus datos de usuario, contraseña y dirección de entrega se guardaron correctamente.'
-      });
-    } catch (e) {
-      console.error('Error al guardar datos:', e);
-      alert('Ocurrió un error al guardar los cambios.');
-    }
   };
 
   const estiloCampo = {
@@ -178,7 +112,7 @@ const ConfiguracionUsuario = ({ usuario, alActualizarUsuario }) => {
       <div style={{ maxWidth: '650px', margin: '0 auto' }}>
         <div style={{ marginBottom: '30px', textAlign: 'center' }}>
           <h1 style={{ fontSize: '2.2rem', color: '#0f172a', fontWeight: '800', margin: 0 }}>
-            ⚙️ Configuración de Cuenta
+            ™ Configuración de Cuenta
           </h1>
           <p style={{ color: '#64748b', fontSize: '0.95rem', marginTop: '6px' }}>
             Actualiza tu información personal, clave y dirección de despacho en GamerZone.
@@ -204,7 +138,7 @@ const ConfiguracionUsuario = ({ usuario, alActualizarUsuario }) => {
 
             <div>
               <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: '700', color: '#0f172a', marginBottom: '6px' }}>
-                ✉️ Correo Electrónico
+                ‰ Correo Electrónico
               </label>
               <input
                 type="email"
@@ -226,7 +160,7 @@ const ConfiguracionUsuario = ({ usuario, alActualizarUsuario }) => {
                 name="clave"
                 value={datosPerfil.clave}
                 onChange={handleChange}
-                placeholder="••••••••"
+                placeholder="¢¢¢¢¢¢¢¢"
                 required
                 style={estiloCampo}
               />
@@ -235,7 +169,7 @@ const ConfiguracionUsuario = ({ usuario, alActualizarUsuario }) => {
             <hr style={{ border: 'none', borderTop: '1px solid #e2e8f0', margin: '5px 0' }} />
 
             <h4 style={{ margin: '0 0 5px 0', fontSize: '1.05rem', color: '#0f172a', fontWeight: '700' }}>
-              📍 Ubicación y Dirección de Entrega
+              ? Ubicación y Dirección de Entrega
             </h4>
 
             <div>

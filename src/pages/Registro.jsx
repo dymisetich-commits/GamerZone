@@ -3,7 +3,6 @@ import Boton from '../components/atoms/Boton';
 import ModalNotificacion from '../components/molecules/ModalNotificacion';
 import { DIVISION_CHILE } from '../data/divisionChile';
 import { validarRut, formatearRut } from '../utils/validaRut';
-import { obtenerUsuariosSincronizados, guardarUsuariosSincronizados } from '../utils/authStorage';
 import { apiAuth, guardarToken } from '../services/api';
 
 const Registro = ({ irALogin, alRegistrar }) => {
@@ -130,65 +129,21 @@ const Registro = ({ irALogin, alRegistrar }) => {
 
       if (res?.token && res?.usuario) {
         guardarToken(res.token);
-        localStorage.setItem('usuarioGamerZone', JSON.stringify(res.usuario));
         if (alRegistrar) {
           alRegistrar(res.usuario, res.token);
         }
         return;
       }
+      setModalNotificacion({ titulo: 'Error en el registro', mensaje: 'Respuesta inválida del servidor.' });
     } catch (apiErr) {
-      if (!apiErr?.esErrorRed) {
-        setModalNotificacion({
-          titulo: '⚠️ Error en el Registro',
-          mensaje: apiErr?.message || 'No se pudo completar el registro.'
-        });
-        return;
-      }
+      setModalNotificacion({
+        titulo: 'Error en el registro',
+        mensaje: apiErr?.message || 'No se pudo conectar con el servidor. Inténtalo más tarde.'
+      });
+      return;
     }
 
-    const nuevoUsuario = {
-      id: Date.now(),
-      nombre: formData.nombre.trim(),
-      rut: formData.rut.trim(),
-      email: formData.email.trim().toLowerCase(),
-      direccion: formData.direccion.trim(),
-      region: formData.region,
-      provincia: formData.provincia,
-      comuna: formData.comuna,
-      password: passFinal,
-      clave: passFinal,
-      bloqueado: false,
-      rol: 'usuario',
-      esAdmin: false
-    };
 
-    try {
-      const usuariosRegistrados = obtenerUsuariosSincronizados();
-
-      const existe = usuariosRegistrados.some(
-        (u) =>
-          (u.email && u.email.toLowerCase() === nuevoUsuario.email) ||
-          (u.rut && u.rut === nuevoUsuario.rut)
-      );
-
-      if (existe) {
-        setModalNotificacion({
-          titulo: '⚠️ Registro Existente',
-          mensaje: 'Este R.U.T. o correo electrónico ya se encuentra registrado.'
-        });
-        return;
-      }
-
-      const nuevaLista = [...usuariosRegistrados, nuevoUsuario];
-      guardarUsuariosSincronizados(nuevaLista);
-      localStorage.setItem('usuarioGamerZone', JSON.stringify(nuevoUsuario));
-
-      if (alRegistrar) {
-        alRegistrar(nuevoUsuario);
-      }
-    } catch (err) {
-      console.error('Error al guardar registro:', err);
-    }
   };
 
   const estiloCampo = {

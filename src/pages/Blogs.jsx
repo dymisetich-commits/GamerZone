@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FALLBACK_GAME_IMAGE, handleImageError, productosData } from '../data/productosData';
+import { FALLBACK_GAME_IMAGE, handleImageError } from '../data/productosData';
 
 const blogsData = [
   {
@@ -9,7 +9,7 @@ const blogsData = [
     resumen: 'Descubre los títulos que cambiarán la industria este año, desde RPGs masivos hasta indies deslumbrantes.',
     contenido:
       'La temporada gamer trae estrenos inolvidables en PC y consolas de nueva generación. Títulos como Cyberpunk 2077, Elden Ring y Resident Evil Requiem lideran las listas de los más jugados gracias a sus mundos abiertos, narrativas inmersivas y soporte técnico optimizado.',
-    imagen: productosData[2].imagen,
+    imagen: '/img/Cyberpunk_2077.webp',
     autor: 'GamerZone Team'
   },
   {
@@ -19,7 +19,7 @@ const blogsData = [
     resumen: 'Analizamos la espera de uno de los juegos independientes más anticipados de los últimos tiempos.',
     contenido:
       'Con Hornet como protagonista, Silksong eleva el combate acrobático, la exploración metroidvania y el diseño artístico hecho a mano a un nuevo estándar dentro del género indie y roguelike.',
-    imagen: productosData[7].imagen,
+    imagen: '/img/Silksong.avif',
     autor: 'Admin'
   },
   {

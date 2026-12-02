@@ -2,33 +2,8 @@ import React, { useState } from 'react';
 import Boton from '../atoms/Boton';
 import { DIVISION_CHILE } from '../../data/divisionChile';
 
-const cargarDireccionInicial = () => {
-  try {
-    const sesion = localStorage.getItem('usuarioGamerZone');
-    if (sesion) {
-      const usuarioGuardado = JSON.parse(sesion);
-      if (typeof usuarioGuardado === 'object' && usuarioGuardado !== null) {
-        return {
-          direccion: usuarioGuardado.direccion || '',
-          region: usuarioGuardado.region || 'Región Metropolitana de Santiago',
-          provincia: usuarioGuardado.provincia || 'Santiago',
-          comuna: usuarioGuardado.comuna || 'Santiago'
-        };
-      }
-    }
-  } catch (e) {
-    console.error('Error al cargar datos de dirección del usuario:', e);
-  }
-  return {
-    direccion: '',
-    region: 'Región Metropolitana de Santiago',
-    provincia: 'Santiago',
-    comuna: 'Santiago'
-  };
-};
-
-const ModalConfirmarDireccion = ({ total, alConfirmar, alCancelar }) => {
-  const [datosDireccion, setDatosDireccion] = useState(cargarDireccionInicial);
+const ModalConfirmarDireccion = ({ total, usuario, alConfirmar, alCancelar }) => {
+  const [datosDireccion, setDatosDireccion] = useState(() => ({ direccion: usuario?.direccion || '', region: usuario?.region || 'Región Metropolitana de Santiago', provincia: usuario?.provincia || 'Santiago', comuna: usuario?.comuna || 'Santiago' }));
 
   // Buscar provincias y comunas disponibles según la región seleccionada
   const regionEncontrada = DIVISION_CHILE.find((r) => r.region === datosDireccion.region) || DIVISION_CHILE[14];
@@ -79,27 +54,6 @@ const ModalConfirmarDireccion = ({ total, alConfirmar, alCancelar }) => {
       alert('Por favor ingresa una dirección de despacho válida.');
       return;
     }
-
-    // Actualizar también el perfil del usuario en localStorage con la nueva dirección editada
-    try {
-      const sesion = localStorage.getItem('usuarioGamerZone');
-      if (sesion) {
-        const usuarioGuardado = JSON.parse(sesion);
-        if (typeof usuarioGuardado === 'object' && usuarioGuardado !== null) {
-          const usuarioActualizado = {
-            ...usuarioGuardado,
-            direccion: datosDireccion.direccion.trim(),
-            region: datosDireccion.region,
-            provincia: datosDireccion.provincia,
-            comuna: datosDireccion.comuna
-          };
-          localStorage.setItem('usuarioGamerZone', JSON.stringify(usuarioActualizado));
-        }
-      }
-    } catch (e) {
-      console.error('Error al actualizar dirección en perfil:', e);
-    }
-
     alConfirmar(datosDireccion);
   };
 
@@ -139,7 +93,7 @@ const ModalConfirmarDireccion = ({ total, alConfirmar, alCancelar }) => {
           <h3 style={{ margin: 0, fontSize: '1.3rem', color: '#ffffff', fontWeight: '800' }}>
             📦 Dirección de Entrega
           </h3>
-          <button onClick={alCancelar} style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '1.3rem', cursor: 'pointer' }}>✕</button>
+          <button onClick={alCancelar} style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '1.3rem', cursor: 'pointer' }}>•</button>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>

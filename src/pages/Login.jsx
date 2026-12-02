@@ -1,10 +1,5 @@
 import React, { useState } from 'react';
 import Boton from '../components/atoms/Boton';
-import {
-  obtenerUsuariosSincronizados,
-  normalizarRut,
-  esUsuarioAdmin
-} from '../utils/authStorage';
 import { apiAuth, guardarToken } from '../services/api';
 
 const Login = ({ irARegistro, alIniciarSesion }) => {
@@ -25,11 +20,9 @@ const Login = ({ irARegistro, alIniciarSesion }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const busquedaLimpia = credenciales.usuarioOEmail.trim().toLowerCase();
-    const busquedaRut = normalizarRut(credenciales.usuarioOEmail);
     const passIngresada = credenciales.password;
 
-    if (!busquedaLimpia || !passIngresada) {
+    if (!credenciales.usuarioOEmail.trim() || !passIngresada) {
       setError('Por favor ingresa tu correo/usuario y contraseña.');
       return;
     }
@@ -39,82 +32,20 @@ const Login = ({ irARegistro, alIniciarSesion }) => {
       const res = await apiAuth.login(credenciales.usuarioOEmail.trim(), passIngresada);
       if (res?.token && res?.usuario) {
         guardarToken(res.token);
-        const esAdminDetectado = esUsuarioAdmin(res.usuario);
-        localStorage.setItem('usuarioGamerZone', JSON.stringify(res.usuario));
-        if (esAdminDetectado) {
-          localStorage.setItem('adminAutenticadoGamerZone', 'true');
-        } else {
-          localStorage.removeItem('adminAutenticadoGamerZone');
-        }
         if (alIniciarSesion) {
           alIniciarSesion(res.usuario, res.token);
         }
         return;
       }
+      setError('Respuesta de autenticación inválida. Inténtalo más tarde.');
     } catch (apiErr) {
-      if (!apiErr?.esErrorRed) {
-        setError(apiErr?.message || 'Credenciales inválidas.');
-        setCargando(false);
-        return;
-      }
+      setError(apiErr?.message || 'No se pudo conectar con el servidor. Inténtalo más tarde.');
+      return;
     } finally {
       setCargando(false);
     }
 
-    try {
-      const usuariosRegistrados = obtenerUsuariosSincronizados();
 
-      const usuarioEncontrado = usuariosRegistrados.find((u) => {
-        if (!u) return false;
-
-        const emailMatch = u.email && String(u.email).trim().toLowerCase() === busquedaLimpia;
-        const correoMatch = u.correo && String(u.correo).trim().toLowerCase() === busquedaLimpia;
-        const nombreMatch = u.nombre && String(u.nombre).trim().toLowerCase() === busquedaLimpia;
-        const usuarioMatch = u.usuario && String(u.usuario).trim().toLowerCase() === busquedaLimpia;
-
-        const rutUsuarioLimpio = normalizarRut(u.rut);
-        const rutMatch = busquedaRut.length >= 7 && rutUsuarioLimpio === busquedaRut;
-
-        return emailMatch || correoMatch || nombreMatch || usuarioMatch || rutMatch;
-      });
-
-      if (!usuarioEncontrado) {
-        setError('El usuario o correo electrónico no se encuentra registrado.');
-        return;
-      }
-
-      if (usuarioEncontrado.bloqueado) {
-        setError('⛔ Tu cuenta se encuentra bloqueada por un administrador.');
-        return;
-      }
-
-      const claveDefinida = usuarioEncontrado.password || usuarioEncontrado.clave || usuarioEncontrado.pass || '';
-      if (String(claveDefinida).trim() !== passIngresada.trim()) {
-        setError('Contraseña incorrecta. Por favor inténtalo de nuevo.');
-        return;
-      }
-
-      const esAdminDetectado = esUsuarioAdmin(usuarioEncontrado);
-      const usuarioSincronizado = {
-        ...usuarioEncontrado,
-        rol: esAdminDetectado ? 'admin' : 'usuario',
-        esAdmin: esAdminDetectado
-      };
-
-      localStorage.setItem('usuarioGamerZone', JSON.stringify(usuarioSincronizado));
-      if (esAdminDetectado) {
-        localStorage.setItem('adminAutenticadoGamerZone', 'true');
-      } else {
-        localStorage.removeItem('adminAutenticadoGamerZone');
-      }
-
-      if (alIniciarSesion) {
-        alIniciarSesion(usuarioSincronizado);
-      }
-    } catch (err) {
-      console.error('Error al iniciar sesión:', err);
-      setError('Ocurrió un error al procesar el inicio de sesión.');
-    }
   };
 
   const estiloCampo = {

@@ -1,11 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { sincronizarCatalogoInicial } from '../data/productosData';
 import TarjetaProducto from '../components/molecules/TarjetaProducto';
 import SeccionCategorias from '../components/molecules/SeccionCategorias';
 import Boton from '../components/atoms/Boton';
 
 const Productos = ({
   productos: productosProp,
+  cargando = false,
+  error = '',
   agregarAlCarrito,
   limite,
   verCatalogoCompleto,
@@ -19,12 +20,7 @@ const Productos = ({
 
   const categoriaActiva = onCambiarCategoria ? (categoriaInicial || 'Todas') : categoriaLocal;
 
-  const listaProductos = useMemo(() => {
-    if (productosProp && Array.isArray(productosProp) && productosProp.length > 0) {
-      return productosProp;
-    }
-    return sincronizarCatalogoInicial();
-  }, [productosProp]);
+  const listaProductos = useMemo(() => Array.isArray(productosProp) ? productosProp : [], [productosProp]);
 
   const handleSeleccionarCategoria = (nuevaCategoria) => {
     if (limite && onExplorarCategoria) {
@@ -123,7 +119,14 @@ const Productos = ({
         </div>
 
         {/* Grid de juegos */}
-        {juegosAMostrar.length === 0 ? (
+        {cargando ? (
+          <p role="status">Cargando catálogo desde el servidor…</p>
+        ) : error ? (
+          <div className="gz-empty-state" role="alert">
+            <h4>No se pudo conectar con el catálogo</h4>
+            <p>{error}</p>
+          </div>
+        ) : juegosAMostrar.length === 0 ? (
           <div className="gz-empty-state">
             <div style={{ fontSize: '2.5rem', marginBottom: '10px' }}>🕹️</div>
             <h4>No encontramos juegos con esos filtros</h4>

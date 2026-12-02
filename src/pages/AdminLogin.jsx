@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { obtenerUsuariosSincronizados, esUsuarioAdmin } from '../utils/authStorage';
+import { esUsuarioAdmin } from '../utils/authStorage';
 import { apiAuth, guardarToken } from '../services/api';
 
 const AdminLogin = ({ alAutenticar, volverATienda }) => {
@@ -19,7 +19,6 @@ const AdminLogin = ({ alAutenticar, volverATienda }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const inputUser = credenciales.usuario.trim().toLowerCase();
     const inputPass = credenciales.password.trim();
 
     try {
@@ -30,50 +29,16 @@ const AdminLogin = ({ alAutenticar, volverATienda }) => {
           return;
         }
         guardarToken(res.token);
-        localStorage.setItem('adminAutenticadoGamerZone', 'true');
-        localStorage.setItem('usuarioGamerZone', JSON.stringify(res.usuario));
         if (alAutenticar) alAutenticar(res.usuario, res.token);
         return;
       }
+      setError('Respuesta de autenticación inválida. Inténtalo más tarde.');
     } catch (apiErr) {
-      if (!apiErr?.esErrorRed) {
-        setError(`⛔ ${apiErr?.message || 'Credenciales incorrectas o sin permisos.'}`);
-        return;
-      }
+      setError(apiErr?.message || 'No se pudo conectar con el servidor. Inténtalo más tarde.');
+      return;
     }
 
-    const usuarios = obtenerUsuariosSincronizados();
 
-    const adminEncontrado = usuarios.find((u) => {
-      if (!u || u.bloqueado) return false;
-      const emailVal = String(u.email || '').trim().toLowerCase();
-      const nombreVal = String(u.nombre || '').trim().toLowerCase();
-      const userVal = String(u.usuario || '').trim().toLowerCase();
-      const coincidenciaUsuario =
-        emailVal === inputUser || nombreVal === inputUser || userVal === inputUser;
-
-      const passGuardada = String(u.password || u.clave || u.pass || '').trim();
-      const coincidenciaPass = passGuardada !== '' && passGuardada === inputPass;
-
-      return coincidenciaUsuario && coincidenciaPass && esUsuarioAdmin(u);
-    });
-
-    if (adminEncontrado) {
-      const datosSesion = {
-        ...adminEncontrado,
-        nombre: adminEncontrado.nombre || adminEncontrado.usuario || adminEncontrado.email,
-        email: adminEncontrado.email || adminEncontrado.usuario,
-        rol: 'admin',
-        esAdmin: true
-      };
-
-      localStorage.setItem('adminAutenticadoGamerZone', 'true');
-      localStorage.setItem('usuarioGamerZone', JSON.stringify(datosSesion));
-
-      if (alAutenticar) alAutenticar(datosSesion);
-    } else {
-      setError('⛔ Credenciales incorrectas o el usuario no tiene permisos de administrador.');
-    }
   };
 
   const handleVolver = () => {

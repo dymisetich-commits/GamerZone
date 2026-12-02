@@ -14,18 +14,15 @@ import {
   FALLBACK_GAME_IMAGE,
   NOMBRES_CATEGORIAS,
   handleImageError,
-  sincronizarCatalogoInicial
 } from '../data/productosData';
 import {
-  obtenerUsuariosSincronizados,
-  guardarUsuariosSincronizados,
   esUsuarioAdmin,
   esAdminPrincipalProtegido,
   coincidePeriodoBoleta,
   esBoletaActiva
 } from '../utils/authStorage';
 import { descargarBoletaPDF } from '../utils/boletaPdf';
-import { apiBoletas, apiProductos, apiUsuarios, limpiarToken, obtenerToken } from '../services/api';
+import { apiAuth, apiBoletas, apiProductos, apiReportes, apiUsuarios, limpiarToken, obtenerToken } from '../services/api';
 
 const obtenerCodigoProducto = (prod, index = 0) => {
   if (prod && prod.codigo && String(prod.codigo).trim().length > 0) {
@@ -75,29 +72,10 @@ const obtenerEstadoStock = (stockInput) => {
   };
 };
 
-const obtenerIdBoleta = (b, idx = 0) =>
-  String(b?.numBoleta || b?.idBoleta || b?.id || 100000 + idx);
-
-const leerHistorialCompras = () => {
-  const ordenesRaw =
-    localStorage.getItem('historialComprasGamerZone') ||
-    localStorage.getItem('comprasGamerZone') ||
-    localStorage.getItem('boletasGamerZone') ||
-    localStorage.getItem('ordenesGamerZone');
-  if (!ordenesRaw) return [];
-  try {
-    const ordenes = JSON.parse(ordenesRaw);
-    return Array.isArray(ordenes) ? ordenes : [];
-  } catch (e) {
-    console.error('Error al parsear historial de compras:', e);
-    return [];
-  }
-};
+const obtenerIdBoleta = (b) => String(b?.numBoleta || b?.idBoleta || b?.id || '');
 
 const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar }) => {
-  const [esAdminAutenticado, setEsAdminAutenticado] = useState(() => {
-    return localStorage.getItem('adminAutenticadoGamerZone') === 'true';
-  });
+  const [esAdminAutenticado, setEsAdminAutenticado] = useState(() => Boolean(obtenerToken()));
 
   const [tabActiva, setTabActiva] = useState('dashboard');
   const [subTabUsuarios, setSubTabUsuarios] = useState('clientes');
@@ -105,9 +83,11 @@ const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar 
   const [filtroPeriodoBoletas, setFiltroPeriodoBoletas] = useState('todos');
   const [busquedaBoletas, setBusquedaBoletas] = useState('');
 
-  const [productos, setProductos] = useState(() => sincronizarCatalogoInicial());
-  const [usuarios, setUsuarios] = useState(() => obtenerUsuariosSincronizados());
-  const [historialCompras, setHistorialCompras] = useState(() => leerHistorialCompras());
+  const [productos, setProductos] = useState([]);
+  const [usuarios, setUsuarios] = useState([]);
+  const [historialCompras, setHistorialCompras] = useState([]);
+  const [resumenBackend, setResumenBackend] = useState(null);
+  const [errorCarga, setErrorCarga] = useState('');
 
   const [modalProductoOpen, setModalProductoOpen] = useState(false);
   const [productoEditar, setProductoEditar] = useState(null);
@@ -143,44 +123,44 @@ const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar 
   const [ordenSeleccionada, setOrdenSeleccionada] = useState(null);
   const [modalMensaje, setModalMensaje] = useState({ open: false, tipo: 'info', titulo: '', mensaje: '', onConfirmar: null });
 
-  const usuarioSesionObj = useMemo(() => {
-    try {
-      return JSON.parse(localStorage.getItem('usuarioGamerZone') || 'null');
-    } catch {
-      return null;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [esAdminAutenticado, tabActiva, usuarios]);
+  const usuarioSesionObj = null;
 
   const cargarDatos = useCallback(async () => {
     if (obtenerToken() && esAdminAutenticado) {
       try {
-        const [prodsApi, usrsApi, bolsApi] = await Promise.all([
+        const perfil = await apiAuth.me();
+        if (!esUsuarioAdmin(perfil)) {
+          limpiarToken();
+          setEsAdminAutenticado(false);
+          return;
+        }
+        const [prodsApi, usrsApi, bolsApi, resumenApi] = await Promise.all([
           apiProductos.listar(),
           apiUsuarios.listar(),
-          apiBoletas.listarTodas()
+          apiBoletas.listarTodas(),
+          apiReportes.resumen()
         ]);
-        if (Array.isArray(prodsApi)) {
-          setProductos(prodsApi);
-          localStorage.setItem('productosGamerZone', JSON.stringify(prodsApi));
-        }
-        if (Array.isArray(usrsApi)) {
-          setUsuarios(usrsApi);
-        }
-        if (Array.isArray(bolsApi)) {
-          setHistorialCompras(bolsApi);
-        }
+        setProductos(Array.isArray(prodsApi) ? prodsApi : []);
+        setUsuarios(Array.isArray(usrsApi) ? usrsApi : []);
+        setHistorialCompras(Array.isArray(bolsApi) ? bolsApi : []);
+        setResumenBackend(resumenApi);
+        setErrorCarga('');
         return;
       } catch (err) {
-        if (!err?.esErrorRed) {
-          console.error('Error al cargar datos desde backend:', err);
-        }
+        setErrorCarga(err.message || 'No se pudieron cargar los datos administrativos desde el servidor.');
+        setProductos([]);
+        setUsuarios([]);
+        setHistorialCompras([]);
+        setResumenBackend(null);
+        return;
       }
     }
 
-    setProductos(sincronizarCatalogoInicial());
-    setHistorialCompras(leerHistorialCompras());
-    setUsuarios(obtenerUsuariosSincronizados());
+    setErrorCarga('Inicia sesión como administrador para consultar el backend.');
+    setProductos([]);
+    setHistorialCompras([]);
+    setUsuarios([]);
+    setResumenBackend(null);
   }, [esAdminAutenticado]);
 
   useEffect(() => {
@@ -221,7 +201,6 @@ const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar 
 
   const handleCerrarSesionAdmin = () => {
     limpiarToken();
-    localStorage.removeItem('adminAutenticadoGamerZone');
     setEsAdminAutenticado(false);
     if (alCerrarSesion) alCerrarSesion();
   };
@@ -281,98 +260,43 @@ const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar 
       titulo: 'Eliminar Juego',
       mensaje: `¿Estás seguro de eliminar "${prod.titulo || prod.nombre}" del catálogo?`,
       onConfirmar: async () => {
-        if (obtenerToken()) {
-          try {
-            await apiProductos.eliminar(prod.id);
-          } catch (err) {
-            if (!err?.esErrorRed) {
-              setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
-              return;
-            }
-          }
+        if (!obtenerToken()) return;
+        try {
+          await apiProductos.eliminar(prod.id);
+        } catch (err) {
+          setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
+          return;
         }
         const nuevosProductos = productos.filter((p) => p.id !== prod.id);
         setProductos(nuevosProductos);
-        localStorage.setItem('productosGamerZone', JSON.stringify(nuevosProductos));
       }
     });
   };
 
   const handleGuardarProducto = async (e) => {
-    if (e && e.preventDefault) e.preventDefault();
-    const precioNumerico = parsePrecioLimpio(formDataProducto.precio);
-    const stockNumerico = parsePrecioLimpio(formDataProducto.stock);
-    const nombreProducto = formDataProducto.titulo || formDataProducto.nombre || 'Nuevo Juego';
-    const categoriaSeleccionada = NOMBRES_CATEGORIAS.includes(formDataProducto.categoria)
-      ? formDataProducto.categoria
-      : NOMBRES_CATEGORIAS[0];
-    const plataformaSeleccionada = formDataProducto.plataforma || 'Multiplataforma';
-
-    const payloadApi = {
+    e?.preventDefault();
+    if (!obtenerToken()) return;
+    const payload = {
       codigo: formDataProducto.codigo,
-      titulo: nombreProducto,
-      categoria: categoriaSeleccionada,
-      plataforma: plataformaSeleccionada,
-      precio: precioNumerico,
-      stock: stockNumerico,
+      titulo: formDataProducto.titulo || formDataProducto.nombre,
+      categoria: formDataProducto.categoria,
+      plataforma: formDataProducto.plataforma,
+      precio: parsePrecioLimpio(formDataProducto.precio),
+      stock: parsePrecioLimpio(formDataProducto.stock),
       imagen: formDataProducto.imagen,
       descripcion: formDataProducto.descripcion
     };
-
-    if (obtenerToken()) {
-      try {
-        const guardado = productoEditar
-          ? await apiProductos.actualizar(productoEditar.id, payloadApi)
-          : await apiProductos.crear(payloadApi);
-        const nuevosProductos = productoEditar
-          ? productos.map((p) => (p.id === productoEditar.id ? guardado : p))
-          : [...productos, guardado];
-        setProductos(nuevosProductos);
-        localStorage.setItem('productosGamerZone', JSON.stringify(nuevosProductos));
-        setModalProductoOpen(false);
-        return;
-      } catch (err) {
-        if (!err?.esErrorRed) {
-          setModalMensaje({ open: true, tipo: 'error', titulo: 'Error al guardar juego', mensaje: err.message });
-          return;
-        }
-      }
+    try {
+      const guardado = productoEditar
+        ? await apiProductos.actualizar(productoEditar.id, payload)
+        : await apiProductos.crear(payload);
+      setProductos((prev) => productoEditar
+        ? prev.map((producto) => producto.id === guardado.id ? guardado : producto)
+        : [...prev, guardado]);
+      setModalProductoOpen(false);
+    } catch (err) {
+      setModalMensaje({ open: true, tipo: 'error', titulo: 'Error al guardar juego', mensaje: err.message });
     }
-
-    let nuevosProductos;
-    if (productoEditar) {
-      nuevosProductos = productos.map((p) =>
-        p.id === productoEditar.id
-          ? {
-              ...p,
-              ...formDataProducto,
-              titulo: nombreProducto,
-              nombre: nombreProducto,
-              categoria: categoriaSeleccionada,
-              plataforma: plataformaSeleccionada,
-              precio: precioNumerico,
-              stock: stockNumerico
-            }
-          : p
-      );
-    } else {
-      const nuevoProducto = {
-        id: Date.now(),
-        ...formDataProducto,
-        codigo: formDataProducto.codigo || `GZ-${String(productos.length + 1).padStart(4, '0')}`,
-        titulo: nombreProducto,
-        nombre: nombreProducto,
-        categoria: categoriaSeleccionada,
-        plataforma: plataformaSeleccionada,
-        precio: precioNumerico,
-        stock: stockNumerico
-      };
-      nuevosProductos = [...productos, nuevoProducto];
-    }
-
-    setProductos(nuevosProductos);
-    localStorage.setItem('productosGamerZone', JSON.stringify(nuevosProductos));
-    setModalProductoOpen(false);
   };
 
   // CRUD USUARIOS Y ROLES
@@ -414,327 +338,107 @@ const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar 
   };
 
   const handleGuardarUsuario = async (e) => {
-    if (e && e.preventDefault) e.preventDefault();
-    const emailLimpio = String(formDataUsuario.email || '').toLowerCase().trim();
-    const passwordNueva = String(formDataUsuario.password || '').trim();
-    const esRolAdmin = formDataUsuario.rol === 'admin';
-
-    if (obtenerToken()) {
-      try {
-        const payloadApi = {
-          rut: formDataUsuario.rut,
-          nombre: formDataUsuario.nombre,
-          email: emailLimpio,
-          direccion: formDataUsuario.direccion,
-          region: formDataUsuario.region,
-          provincia: formDataUsuario.provincia,
-          comuna: formDataUsuario.comuna,
-          bloqueado: Boolean(formDataUsuario.bloqueado),
-          rol: esRolAdmin ? 'admin' : 'usuario',
-          password: passwordNueva || null
-        };
-        const guardado = usuarioEditar
-          ? await apiUsuarios.actualizar(usuarioEditar.id, payloadApi)
-          : await apiUsuarios.crear(payloadApi);
-        const listaActualizada = usuarioEditar
-          ? usuarios.map((u) => (u.id === usuarioEditar.id ? guardado : u))
-          : [...usuarios, guardado];
-        setUsuarios(listaActualizada);
-        if (usuarioSesionObj && String(usuarioSesionObj.email || '').toLowerCase() === emailLimpio) {
-          localStorage.setItem('usuarioGamerZone', JSON.stringify(guardado));
-        }
-        setModalUsuarioOpen(false);
-        return;
-      } catch (err) {
-        if (!err?.esErrorRed) {
-          setModalMensaje({ open: true, tipo: 'error', titulo: 'Error al guardar usuario', mensaje: err.message });
-          return;
-        }
-      }
+    e?.preventDefault();
+    if (!obtenerToken()) return;
+    const email = String(formDataUsuario.email || '').toLowerCase().trim();
+    const payload = {
+      rut: formDataUsuario.rut, nombre: formDataUsuario.nombre, email,
+      direccion: formDataUsuario.direccion, region: formDataUsuario.region,
+      provincia: formDataUsuario.provincia, comuna: formDataUsuario.comuna,
+      bloqueado: Boolean(formDataUsuario.bloqueado), rol: formDataUsuario.rol,
+      password: String(formDataUsuario.password || '').trim() || null
+    };
+    try {
+      const guardado = usuarioEditar
+        ? await apiUsuarios.actualizar(usuarioEditar.id, payload)
+        : await apiUsuarios.crear(payload);
+      setUsuarios((prev) => usuarioEditar
+        ? prev.map((usuario) => usuario.id === usuarioEditar.id ? guardado : usuario)
+        : [...prev, guardado]);
+      setModalUsuarioOpen(false);
+    } catch (err) {
+      setModalMensaje({ open: true, tipo: 'error', titulo: 'Error al guardar usuario', mensaje: err.message });
     }
-
-    let nuevosUsuarios;
-    if (usuarioEditar) {
-      const targetId = usuarioEditar.id;
-      const targetEmail = String(usuarioEditar.email || '').toLowerCase().trim();
-
-      nuevosUsuarios = usuarios.map((u) => {
-        const esMismo = (targetId && u.id === targetId) || (targetEmail && String(u.email || '').toLowerCase().trim() === targetEmail);
-        if (!esMismo) return u;
-
-        const passwordFinal = passwordNueva || u.password || u.clave || '';
-        const rolFinal = esAdminPrincipalProtegido(u) ? 'admin' : esRolAdmin ? 'admin' : 'usuario';
-        return {
-          ...u,
-          ...formDataUsuario,
-          email: emailLimpio,
-          password: passwordFinal,
-          clave: passwordFinal,
-          rol: rolFinal,
-          esAdmin: rolFinal === 'admin'
-        };
-      });
-    } else {
-      const yaExiste = usuarios.some((u) => String(u.email || '').toLowerCase().trim() === emailLimpio);
-      if (yaExiste) {
-        setModalMensaje({
-          open: true,
-          tipo: 'error',
-          titulo: 'Correo Duplicado',
-          mensaje: `Ya existe una cuenta registrada con el correo ${emailLimpio}.`
-        });
-        return;
-      }
-
-      const nuevoUsuario = {
-        id: Date.now(),
-        ...formDataUsuario,
-        email: emailLimpio,
-        password: passwordNueva,
-        clave: passwordNueva,
-        rol: esRolAdmin ? 'admin' : 'usuario',
-        esAdmin: esRolAdmin
-      };
-      nuevosUsuarios = [...usuarios, nuevoUsuario];
-    }
-
-    guardarUsuariosSincronizados(nuevosUsuarios);
-    const sincronizados = obtenerUsuariosSincronizados();
-    setUsuarios(sincronizados);
-
-    // Actualizar sesión activa si editamos nuestra propia cuenta
-    if (usuarioSesionObj && String(usuarioSesionObj.email || '').toLowerCase() === emailLimpio) {
-      const actualizadoSesion = sincronizados.find((u) => u.email.toLowerCase() === emailLimpio);
-      if (actualizadoSesion) {
-        localStorage.setItem('usuarioGamerZone', JSON.stringify(actualizadoSesion));
-      }
-    }
-
-    setModalUsuarioOpen(false);
   };
 
   const handlePromoverARol = (usr, nuevoRol) => {
-    const accionTexto = nuevoRol === 'admin' ? 'promover a Administrador' : 'cambiar a Cliente';
     setModalMensaje({
-      open: true,
-      tipo: 'confirm',
-      titulo: nuevoRol === 'admin' ? 'Promover a Administrador' : 'Cambiar Rol de Usuario',
-      mensaje: `¿Confirmas ${accionTexto} a "${usr.nombre}" (${usr.email})? Podrá iniciar sesión con sus mismas credenciales.`,
+      open: true, tipo: 'confirm', titulo: 'Cambiar Rol de Usuario',
+      mensaje: `¿Confirmas cambiar el rol de "${usr.nombre}" (${usr.email})?`,
       onConfirmar: async () => {
-        if (obtenerToken()) {
-          try {
-            const actualizado = await apiUsuarios.cambiarRol(usr.id, nuevoRol);
-            setUsuarios((prev) => prev.map((u) => (u.id === usr.id ? actualizado : u)));
-            return;
-          } catch (err) {
-            if (!err?.esErrorRed) {
-              setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
-              return;
-            }
-          }
+        try {
+          const actualizado = await apiUsuarios.cambiarRol(usr.id, nuevoRol);
+          setUsuarios((prev) => prev.map((usuario) => usuario.id === usr.id ? actualizado : usuario));
+        } catch (err) {
+          setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
         }
-        const nuevos = usuarios.map((u) => {
-          if (u.id === usr.id || String(u.email).toLowerCase() === String(usr.email).toLowerCase()) {
-            return {
-              ...u,
-              rol: nuevoRol,
-              esAdmin: nuevoRol === 'admin'
-            };
-          }
-          return u;
-        });
-        guardarUsuariosSincronizados(nuevos);
-        const sincronizados = obtenerUsuariosSincronizados();
-        setUsuarios(sincronizados);
       }
     });
   };
 
   const handleEliminarUsuario = (usr) => {
-    const sesEmail = String(usuarioSesionObj?.email || '').toLowerCase().trim();
-    const targetEmail = String(usr?.email || '').toLowerCase().trim();
-
-    if (esAdminPrincipalProtegido(usr) || (sesEmail && targetEmail === sesEmail)) {
-      setModalMensaje({
-        open: true,
-        tipo: 'error',
-        titulo: 'Acción Protegida',
-        mensaje: 'No puedes eliminar al Administrador Principal ni la cuenta de administrador con sesión activa.'
-      });
+    if (esAdminPrincipalProtegido(usr)) {
+      setModalMensaje({ open: true, tipo: 'error', titulo: 'Acción protegida', mensaje: 'No puedes eliminar al administrador principal.' });
       return;
     }
-
     setModalMensaje({
-      open: true,
-      tipo: 'confirm',
-      titulo: 'Eliminar Usuario',
+      open: true, tipo: 'confirm', titulo: 'Eliminar Usuario',
       mensaje: `¿Estás seguro de eliminar la cuenta de "${usr.nombre}" (${usr.email})?`,
       onConfirmar: async () => {
-        if (obtenerToken()) {
-          try {
-            await apiUsuarios.eliminar(usr.id);
-            setUsuarios((prev) => prev.filter((u) => u.id !== usr.id));
-            return;
-          } catch (err) {
-            if (!err?.esErrorRed) {
-              setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
-              return;
-            }
-          }
+        try {
+          await apiUsuarios.eliminar(usr.id);
+          setUsuarios((prev) => prev.filter((usuario) => usuario.id !== usr.id));
+        } catch (err) {
+          setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
         }
-        const nuevosUsuarios = usuarios.filter((u) => u.id !== usr.id && String(u.email).toLowerCase() !== targetEmail);
-        guardarUsuariosSincronizados(nuevosUsuarios);
-        setUsuarios(obtenerUsuariosSincronizados());
       }
     });
   };
 
   const handleToggleBloquearUsuario = async (idOEmail) => {
-    const targetUsr = usuarios.find((u) => u.id === idOEmail || u.email === idOEmail);
-    if (obtenerToken() && targetUsr?.id) {
-      try {
-        const actualizado = await apiUsuarios.cambiarBloqueo(targetUsr.id, !targetUsr.bloqueado);
-        setUsuarios((prev) => prev.map((u) => (u.id === targetUsr.id ? actualizado : u)));
-        return;
-      } catch (err) {
-        if (!err?.esErrorRed) {
-          setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
-          return;
-        }
-      }
+    const target = usuarios.find((usuario) => usuario.id === idOEmail || usuario.email === idOEmail);
+    if (!target?.id) return;
+    try {
+      const actualizado = await apiUsuarios.cambiarBloqueo(target.id, !target.bloqueado);
+      setUsuarios((prev) => prev.map((usuario) => usuario.id === target.id ? actualizado : usuario));
+    } catch (err) {
+      setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
     }
-    const nuevosUsuarios = usuarios.map((u) =>
-      u.id === idOEmail || u.email === idOEmail ? { ...u, bloqueado: !u.bloqueado } : u
-    );
-    guardarUsuariosSincronizados(nuevosUsuarios);
-    setUsuarios(obtenerUsuariosSincronizados());
   };
 
-  // MANEJO DE BOLETAS (VER, DEVOLVER, ELIMINAR)
-  const sincronizarBoletasClienteModal = (nuevaListaHistorial) => {
-    if (!modalBoletasCliente.cliente) return;
-    const cEmail = String(modalBoletasCliente.cliente.email || '').toLowerCase().trim();
-    const cNombre = String(modalBoletasCliente.cliente.nombre || '').toLowerCase().trim();
-    const filtradas = nuevaListaHistorial.filter((orden) => {
-      const eBoleta = String(orden.email || orden.datosEntrega?.email || '').toLowerCase().trim();
-      const nBoleta = String(orden.usuario || orden.cliente || orden.nombreCliente || orden.datosEntrega?.nombre || '').toLowerCase().trim();
-      return eBoleta === cEmail || (cNombre && nBoleta === cNombre);
-    });
-    setModalBoletasCliente((prev) => ({ ...prev, boletas: filtradas }));
-  };
-
-  const handleDevolverBoleta = (boletaObjetivo) => {
-    const idTarget = obtenerIdBoleta(boletaObjetivo);
-    if (!esBoletaActiva(boletaObjetivo)) return;
-
+  // MANEJO DE BOLETAS
+  const handleDevolverBoleta = (boleta) => {
+    const id = obtenerIdBoleta(boleta);
+    if (!esBoletaActiva(boleta) || !boleta.id) return;
     setModalMensaje({
-      open: true,
-      tipo: 'confirm',
-      titulo: 'Registrar Devolución de Boleta',
-      mensaje: `¿Confirmas la devolución de la Boleta #${idTarget}? Se restituirá el stock de los juegos y se descontará del total de ingresos.`,
+      open: true, tipo: 'confirm', titulo: 'Registrar devolución de boleta',
+      mensaje: `¿Confirmas la devolución de la boleta #${id}?`,
       onConfirmar: async () => {
-        if (obtenerToken() && boletaObjetivo.id) {
-          try {
-            const devueltaApi = await apiBoletas.devolver(boletaObjetivo.id);
-            const nuevoHistorialApi = historialCompras.map((b) =>
-              b.id === boletaObjetivo.id ? devueltaApi : b
-            );
-            setHistorialCompras(nuevoHistorialApi);
-            const prodsActualizados = await apiProductos.listar();
-            if (Array.isArray(prodsActualizados)) {
-              setProductos(prodsActualizados);
-              localStorage.setItem('productosGamerZone', JSON.stringify(prodsActualizados));
-            }
-            sincronizarBoletasClienteModal(nuevoHistorialApi);
-            if (ordenSeleccionada && ordenSeleccionada.id === boletaObjetivo.id) {
-              setOrdenSeleccionada(devueltaApi);
-            }
-            return;
-          } catch (err) {
-            if (!err?.esErrorRed) {
-              setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
-              return;
-            }
-          }
-        }
-
-        const ahora = new Date();
-        const fechaDev = `${ahora.toLocaleDateString('es-CL')} ${ahora.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`;
-
-        // 1. Marcar boleta como Devuelta
-        const nuevoHistorial = historialCompras.map((b, idx) => {
-          if (obtenerIdBoleta(b, idx) === idTarget) {
-            return {
-              ...b,
-              estado: 'Devuelta',
-              fechaDevolucion: fechaDev,
-              fechaDevolucionISO: ahora.toISOString()
-            };
-          }
-          return b;
-        });
-
-        localStorage.setItem('historialComprasGamerZone', JSON.stringify(nuevoHistorial));
-        setHistorialCompras(nuevoHistorial);
-
-        // 2. Restituir stock de los juegos devueltos
-        const itemsDevueltos = boletaObjetivo.productos || boletaObjetivo.items || boletaObjetivo.carrito || [];
-        const productosActualizados = productos.map((prod) => {
-          const item = itemsDevueltos.find(
-            (i) =>
-              i.id === prod.id ||
-              (i.codigo && prod.codigo && i.codigo === prod.codigo) ||
-              String(i.titulo || i.nombre || '').toLowerCase() === String(prod.titulo || '').toLowerCase()
-          );
-          if (item) {
-            const cant = Number(item.cantidad) || 1;
-            return { ...prod, stock: (Number(prod.stock) || 0) + cant };
-          }
-          return prod;
-        });
-        localStorage.setItem('productosGamerZone', JSON.stringify(productosActualizados));
-        setProductos(productosActualizados);
-
-        // 3. Sincronizar modales abiertos
-        sincronizarBoletasClienteModal(nuevoHistorial);
-        if (ordenSeleccionada && obtenerIdBoleta(ordenSeleccionada) === idTarget) {
-          setOrdenSeleccionada((prev) => ({ ...prev, estado: 'Devuelta', fechaDevolucion: fechaDev }));
+        try {
+          const devuelta = await apiBoletas.devolver(boleta.id);
+          setHistorialCompras((prev) => prev.map((item) => item.id === devuelta.id ? devuelta : item));
+          if (ordenSeleccionada?.id === devuelta.id) setOrdenSeleccionada(devuelta);
+          setProductos(await apiProductos.listar());
+        } catch (err) {
+          setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
         }
       }
     });
   };
 
-  const handleEliminarBoleta = (boletaObjetivo) => {
-    const idTarget = obtenerIdBoleta(boletaObjetivo);
+  const handleEliminarBoleta = (boleta) => {
+    const id = obtenerIdBoleta(boleta);
+    if (!boleta.id) return;
     setModalMensaje({
-      open: true,
-      tipo: 'confirm',
-      titulo: 'Eliminar Boleta',
-      mensaje: `¿Estás seguro de eliminar permanentemente la Boleta #${idTarget}? Esta acción actualizará las métricas de ingresos de inmediato.`,
+      open: true, tipo: 'confirm', titulo: 'Eliminar boleta',
+      mensaje: `¿Estás seguro de eliminar la boleta #${id}?`,
       onConfirmar: async () => {
-        if (obtenerToken() && boletaObjetivo.id) {
-          try {
-            await apiBoletas.eliminar(boletaObjetivo.id);
-            const nuevoHistorialApi = historialCompras.filter((b) => b.id !== boletaObjetivo.id);
-            setHistorialCompras(nuevoHistorialApi);
-            sincronizarBoletasClienteModal(nuevoHistorialApi);
-            if (ordenSeleccionada && ordenSeleccionada.id === boletaObjetivo.id) {
-              setOrdenSeleccionada(null);
-            }
-            return;
-          } catch (err) {
-            if (!err?.esErrorRed) {
-              setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
-              return;
-            }
-          }
-        }
-        const nuevoHistorial = historialCompras.filter((b, idx) => obtenerIdBoleta(b, idx) !== idTarget);
-        localStorage.setItem('historialComprasGamerZone', JSON.stringify(nuevoHistorial));
-        setHistorialCompras(nuevoHistorial);
-        sincronizarBoletasClienteModal(nuevoHistorial);
-        if (ordenSeleccionada && obtenerIdBoleta(ordenSeleccionada) === idTarget) {
-          setOrdenSeleccionada(null);
+        try {
+          await apiBoletas.eliminar(boleta.id);
+          setHistorialCompras((prev) => prev.filter((item) => item.id !== boleta.id));
+          if (ordenSeleccionada?.id === boleta.id) setOrdenSeleccionada(null);
+        } catch (err) {
+          setModalMensaje({ open: true, tipo: 'error', titulo: 'Error', mensaje: err.message });
         }
       }
     });
@@ -810,15 +514,17 @@ const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar 
   const productosOptimos = productos.filter((p) => parsePrecioLimpio(p.stock) > 15);
 
   const boletasActivas = historialCompras.filter((b) => esBoletaActiva(b));
-  const totalVentas = boletasActivas.reduce(
+  const totalVentasCalculadas = boletasActivas.reduce(
     (sum, ord) => sum + parsePrecioLimpio(ord?.total || ord?.montoTotal || ord?.totalPagar),
     0
   );
-  const valorInventario = productos.reduce(
+  const valorInventarioCalculado = productos.reduce(
     (sum, p) => sum + parsePrecioLimpio(p.precio) * parsePrecioLimpio(p.stock),
     0
   );
-  const ticketPromedio = boletasActivas.length > 0 ? Math.round(totalVentas / boletasActivas.length) : 0;
+  const totalVentas = Number(resumenBackend?.totalVentas ?? totalVentasCalculadas);
+  const valorInventario = Number(resumenBackend?.valorInventario ?? valorInventarioCalculado);
+  const ticketPromedio = Number(resumenBackend?.ticketPromedio ?? (boletasActivas.length > 0 ? Math.round(totalVentas / boletasActivas.length) : 0));
 
   const listaClientes = usuarios.filter((u) => !esUsuarioAdmin(u));
   const listaAdmins = usuarios.filter((u) => esUsuarioAdmin(u));
@@ -863,6 +569,7 @@ const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar 
       />
 
       <main className="gz-admin-main" style={{ flex: 1, minWidth: 0, padding: '28px 34px', overflowY: 'auto' }}>
+        {errorCarga && <p role="alert" style={{ color: '#fecaca' }}>{errorCarga}</p>}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '26px', flexWrap: 'wrap', gap: '12px' }}>
           <div>
             <div style={{ color: '#0070f3', fontSize: '0.82rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
@@ -970,7 +677,7 @@ const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
               <div onClick={() => setFiltroEstadoStock('critico')} style={{ backgroundColor: '#1e293b', border: `2px solid ${filtroEstadoStock === 'critico' ? '#ef4444' : '#334155'}`, borderRadius: '12px', padding: '16px 20px', cursor: 'pointer' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: '700', color: '#fca5a5' }}>🔴 CRÍTICO / AGOTADO (≤ 5 u.)</div>
+                <div style={{ fontSize: '0.8rem', fontWeight: '700', color: '#fca5a5' }}>🔴 CRÍTICO / AGOTADO (¤ 5 u.)</div>
                 <div style={{ fontSize: '1.8rem', fontWeight: '900', color: '#ef4444', marginTop: '4px' }}>{productosCriticos.length} <span style={{ fontSize: '0.9rem', color: '#94a3b8' }}>juegos</span></div>
               </div>
 
@@ -990,7 +697,7 @@ const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar 
               <button type="button" onClick={() => setFiltroEstadoStock('todos')} style={{ padding: '6px 14px', borderRadius: '20px', border: '1px solid #334155', backgroundColor: filtroEstadoStock === 'todos' ? '#0070f3' : '#0f172a', color: '#ffffff', fontSize: '0.8rem', fontWeight: '700', cursor: 'pointer' }}>Todos ({productos.length})</button>
               <button type="button" onClick={() => setFiltroEstadoStock('critico')} style={{ padding: '6px 14px', borderRadius: '20px', border: '1px solid #ef4444', backgroundColor: filtroEstadoStock === 'critico' ? 'rgba(239, 68, 68, 0.3)' : '#0f172a', color: '#fca5a5', fontSize: '0.8rem', fontWeight: '700', cursor: 'pointer' }}>🔴 Crítico ({productosCriticos.length})</button>
               <button type="button" onClick={() => setFiltroEstadoStock('porAgotar')} style={{ padding: '6px 14px', borderRadius: '20px', border: '1px solid #f59e0b', backgroundColor: filtroEstadoStock === 'porAgotar' ? 'rgba(245, 158, 11, 0.3)' : '#0f172a', color: '#fde047', fontSize: '0.8rem', fontWeight: '700', cursor: 'pointer' }}>🟡 Por Agotar ({productosPorAgotar.length})</button>
-              <button type="button" onClick={() => setFiltroEstadoStock('optimo')} style={{ padding: '6px 14px', borderRadius: '20px', border: '1px solid #10b981', backgroundColor: filtroEstadoStock === 'optimo' ? 'rgba(16, 185, 129, 0.3)' : '#0f172a', color: '#86efac', fontSize: '0.8rem', fontWeight: '700', cursor: 'pointer' }}>🟢 Óptimo ({productosOptimos.length})</button>
+              <button type="button" onClick={() => setFiltroEstadoStock('optimo')} style={{ padding: '6px 14px', borderRadius: '20px', border: '1px solid #10b981', backgroundColor: filtroEstadoStock === 'optimo' ? 'rgba(16, 185, 129, 0.3)' : '#0f172a', color: '#86efac', fontSize: '0.8rem', fontWeight: '700', cursor: 'pointer' }}>🟢 Ã“ptimo ({productosOptimos.length})</button>
             </div>
 
             <div style={{ ...contenedorTablaGamer, overflowX: 'auto' }}>
@@ -1080,7 +787,7 @@ const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar 
           </div>
         )}
 
-        {/* 5. BOLETAS Y VENTAS (CON FILTROS DÍA/MES/AÑO, BÚSQUEDA, DEVOLUCIÓN, ELIMINACIÓN Y PDF) */}
+        {/* 5. BOLETAS Y VENTAS (CON FILTROS DÍA/MES/AÃ‘O, BÃšSQUEDA, DEVOLUCIÃ“N, ELIMINACIÃ“N Y PDF) */}
         {tabActiva === 'boletas' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', backgroundColor: '#1e293b', padding: '16px 20px', borderRadius: '12px', border: '1px solid #334155' }}>
@@ -1217,7 +924,7 @@ const AdminDashboard = ({ navegarA, alCerrarSesion, usuarioActual, alAutenticar 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '20px' }}>
               <MetricCard titulo="Ingresos Netos Activos" valor={formatearMonedaCLP(totalVentas)} icono="📈" color="#10b981" />
               <MetricCard titulo="Boletas Activas" valor={boletasActivas.length} icono="📑" color="#38bdf8" />
-              <MetricCard titulo="Ticket Promedio" valor={formatearMonedaCLP(ticketPromedio)} icono="🏷️" color="#f59e0b" />
+              <MetricCard titulo="Ticket Promedio" valor={formatearMonedaCLP(ticketPromedio)} icono="?" color="#f59e0b" />
               <MetricCard titulo="Valor Inventario" valor={formatearMonedaCLP(valorInventario)} icono="💎" color="#8b5cf6" />
             </div>
 

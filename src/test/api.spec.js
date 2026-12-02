@@ -1,4 +1,5 @@
 import {
+  apiClient,
   apiAuth,
   apiProductos,
   guardarToken,
@@ -25,32 +26,22 @@ describe('Pruebas Unitarias - Cliente API REST (GamerZone)', () => {
 
   it('Debe enviar Authorization Bearer cuando existe token al consultar productos', async () => {
     guardarToken('jwt-abc');
-    const fetchSpy = spyOn(window, 'fetch').and.returnValue(
-      Promise.resolve(
-        new Response(JSON.stringify([{ id: 1, titulo: 'Elden Ring' }]), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' }
-        })
-      )
+    const requestSpy = spyOn(apiClient, 'request').and.returnValue(
+      Promise.resolve({ status: 200, data: [{ id: 1, titulo: 'Elden Ring' }] })
     );
 
     const productos = await apiProductos.listar({ categoria: 'RPG y Mundo Abierto', q: 'elden' });
     expect(productos.length).toBe(1);
-    expect(fetchSpy).toHaveBeenCalled();
+    expect(requestSpy).toHaveBeenCalled();
 
-    const [urlLlamada, opciones] = fetchSpy.calls.mostRecent().args;
-    expect(urlLlamada).toContain('/productos?categoria=RPG+y+Mundo+Abierto&q=elden');
+    const opciones = requestSpy.calls.mostRecent().args[0];
+    expect(opciones.url).toContain('/productos?categoria=RPG+y+Mundo+Abierto&q=elden');
     expect(opciones.headers.Authorization).toBe('Bearer jwt-abc');
   });
 
   it('Debe propagar error de negocio cuando el servidor responde con HTTP 401', async () => {
-    spyOn(window, 'fetch').and.returnValue(
-      Promise.resolve(
-        new Response(JSON.stringify({ message: 'Credenciales inválidas' }), {
-          status: 401,
-          headers: { 'Content-Type': 'application/json' }
-        })
-      )
+    spyOn(apiClient, 'request').and.returnValue(
+      Promise.reject({ response: { status: 401, data: { message: 'Credenciales inválidas' } } })
     );
 
     let errorCapturado = null;

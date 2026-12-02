@@ -5,8 +5,6 @@ import ModalBoleta from '../molecules/ModalBoleta';
 import { FALLBACK_GAME_IMAGE, handleImageError } from '../../data/productosData';
 import { apiBoletas, obtenerToken } from '../../services/api';
 
-const generarNumeroBoleta = () => Math.floor(100000 + Math.random() * 900000);
-
 const Carrito = ({
   carrito,
   cerrarCarrito,
@@ -57,28 +55,18 @@ const Carrito = ({
   const handleConfirmarPedido = async (datosEntrega) => {
     setMostrarConfirmarDireccion(false);
 
-    if (obtenerToken()) {
-      try {
+    if (!obtenerToken()) {
+      alert('Inicia sesion nuevamente para completar la compra.');
+      return;
+    }
+
+    try {
         const itemsApi = carrito.map((item) => ({
           productoId: item.id,
           cantidad: item.cantidad || 1
         }));
         const ordenBackend = await apiBoletas.crear(itemsApi, datosEntrega);
         if (ordenBackend) {
-          try {
-            const usuarioActivo = JSON.parse(localStorage.getItem('usuarioGamerZone') || '{}');
-            if (usuarioActivo && typeof usuarioActivo === 'object') {
-              localStorage.setItem('usuarioGamerZone', JSON.stringify({
-                ...usuarioActivo,
-                direccion: datosEntrega.direccion,
-                region: datosEntrega.region,
-                provincia: datosEntrega.provincia,
-                comuna: datosEntrega.comuna
-              }));
-            }
-          } catch {
-            // Ignorar error al actualizar caché local
-          }
 
           if (onCompraCompletada) {
             onCompraCompletada(ordenBackend);
@@ -86,101 +74,12 @@ const Carrito = ({
           setOrdenEmitida(ordenBackend);
           return;
         }
-      } catch (apiErr) {
-        if (!apiErr?.esErrorRed) {
-          alert(apiErr?.message || 'No fue posible procesar la compra en el servidor.');
-          return;
-        }
-      }
+    } catch (apiErr) {
+      alert(apiErr?.message || 'No fue posible procesar la compra en el servidor.');
+      return;
     }
+    alert('El servidor no pudo confirmar la compra. Intentalo nuevamente.');
 
-    let usuarioActivoObj = {};
-    try {
-      usuarioActivoObj = JSON.parse(localStorage.getItem('usuarioGamerZone')) || {};
-      if (typeof usuarioActivoObj === 'object' && usuarioActivoObj !== null) {
-        const actualizado = {
-          ...usuarioActivoObj,
-          direccion: datosEntrega.direccion,
-          region: datosEntrega.region,
-          provincia: datosEntrega.provincia,
-          comuna: datosEntrega.comuna
-        };
-        localStorage.setItem('usuarioGamerZone', JSON.stringify(actualizado));
-        usuarioActivoObj = actualizado;
-      }
-    } catch (e) {
-      console.error(e);
-    }
-
-    // Descuento automático de stock en localStorage
-    try {
-      const productosGuardados = JSON.parse(localStorage.getItem('productosGamerZone')) || [];
-      if (productosGuardados.length > 0) {
-        const productosActualizados = productosGuardados.map((prod) => {
-          const itemEnCarrito = carrito.find((item) => item.id === prod.id || item.codigo === prod.codigo);
-          if (itemEnCarrito) {
-            const stockActual = Number(prod.stock) || 0;
-            const nuevoStock = Math.max(0, stockActual - (itemEnCarrito.cantidad || 1));
-            return { ...prod, stock: nuevoStock };
-          }
-          return prod;
-        });
-
-        localStorage.setItem('productosGamerZone', JSON.stringify(productosActualizados));
-      }
-    } catch (e) {
-      console.error('Error al descontar stock en localStorage:', e);
-    }
-
-    const ahora = new Date();
-    const nombreCliente =
-      typeof usuario === 'object'
-        ? usuario.nombre || usuario.email
-        : usuarioActivoObj.nombre || usuario || 'Cliente GamerZone';
-    const emailCliente =
-      (typeof usuario === 'object' ? usuario?.email : '') ||
-      usuarioActivoObj.email ||
-      '';
-    const rutCliente =
-      (typeof usuario === 'object' ? usuario?.rut : '') ||
-      usuarioActivoObj.rut ||
-      'Sin R.U.T.';
-
-    const nuevaOrden = {
-      numBoleta: generarNumeroBoleta(),
-      fechaISO: ahora.toISOString(),
-      fecha: ahora.toLocaleDateString('es-CL'),
-      hora: ahora.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }),
-      estado: 'Emitida',
-      usuario: nombreCliente,
-      cliente: nombreCliente,
-      email: emailCliente,
-      rut: rutCliente,
-      productos: carrito.map((item) => ({
-        ...item,
-        precio: parsePrecio(item.precio)
-      })),
-      total,
-      datosEntrega: {
-        ...datosEntrega,
-        email: emailCliente,
-        rut: rutCliente
-      }
-    };
-
-    try {
-      const historialPrevio = JSON.parse(localStorage.getItem('historialComprasGamerZone')) || [];
-      const nuevoHistorial = [nuevaOrden, ...historialPrevio];
-      localStorage.setItem('historialComprasGamerZone', JSON.stringify(nuevoHistorial));
-    } catch (e) {
-      console.error('Error al guardar compra en historial:', e);
-    }
-
-    if (onCompraCompletada) {
-      onCompraCompletada(nuevaOrden);
-    }
-
-    setOrdenEmitida(nuevaOrden);
   };
 
   const handleCerrarBoleta = () => {
@@ -246,7 +145,7 @@ const Carrito = ({
                       onClick={() => eliminarDelCarrito(item.id)}
                       title="Eliminar producto"
                     >
-                      🗑️
+                      🗑ï¸
                     </button>
                   </li>
                 );
@@ -279,6 +178,7 @@ const Carrito = ({
       {mostrarConfirmarDireccion && (
         <ModalConfirmarDireccion
           total={total}
+          usuario={usuario}
           alConfirmar={handleConfirmarPedido}
           alCancelar={() => setMostrarConfirmarDireccion(false)}
         />

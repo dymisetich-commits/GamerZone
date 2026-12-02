@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { descargarBoletaPDF } from '../../utils/boletaPdf';
 
 const ModalBoleta = ({ orden, alFinalizar }) => {
-  const [fallbackBoleta] = useState(() => Math.floor(Math.random() * 90000) + 10000);
   if (!orden) return null;
 
   const rutCliente =
@@ -32,7 +31,7 @@ const ModalBoleta = ({ orden, alFinalizar }) => {
 
   const montoNeto = Math.round(totalBruto / 1.19);
   const montoIVA = totalBruto - montoNeto;
-  const numBoleta = orden.numBoleta || fallbackBoleta;
+  const numBoleta = orden.numBoleta || orden.id || 'N/A';
   const estado = orden.estado || 'Emitida';
   const esDevuelta = estado.toLowerCase() === 'devuelta';
 

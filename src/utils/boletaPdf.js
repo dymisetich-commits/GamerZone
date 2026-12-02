@@ -16,17 +16,9 @@ const formatCLP = (monto) => `$${parseNumero(monto).toLocaleString('es-CL')}`;
 export const descargarBoletaPDF = (orden) => {
   if (!orden) return;
 
-  const usuariosLocales = JSON.parse(localStorage.getItem('usuariosGamerZone') || '[]');
-  const usuarioSesion = JSON.parse(
-    localStorage.getItem('usuarioGamerZone') ||
-    localStorage.getItem('usuarioSesionGamerZone') ||
-    '{}'
-  );
-
   const emailCliente =
     orden.email ||
     orden.datosEntrega?.email ||
-    usuarioSesion.email ||
     'No registrado';
 
   const nombreCliente =
@@ -34,26 +26,13 @@ export const descargarBoletaPDF = (orden) => {
     orden.cliente ||
     orden.nombreCliente ||
     orden.datosEntrega?.nombre ||
-    usuarioSesion.nombre ||
     'Cliente GamerZone';
-
-  const usuarioEncontrado = usuariosLocales.find(
-    (u) =>
-      (emailCliente !== 'No registrado' &&
-        String(u.email || '').toLowerCase().trim() === String(emailCliente).toLowerCase().trim()) ||
-      (nombreCliente &&
-        String(u.nombre || '').toLowerCase().trim() === String(nombreCliente).toLowerCase().trim())
-  );
 
   let rutCliente = 'Sin R.U.T.';
   if (orden.rut && orden.rut !== '11.111.111-1' && orden.rut !== 'Sin R.U.T.' && orden.rut !== 'Sin RUT') {
     rutCliente = orden.rut;
   } else if (orden.datosEntrega?.rut && orden.datosEntrega.rut !== '11.111.111-1') {
     rutCliente = orden.datosEntrega.rut;
-  } else if (usuarioEncontrado?.rut) {
-    rutCliente = usuarioEncontrado.rut;
-  } else if (usuarioSesion?.rut) {
-    rutCliente = usuarioSesion.rut;
   }
 
   const direccionCliente =
@@ -67,8 +46,8 @@ export const descargarBoletaPDF = (orden) => {
           .join(', ') || 'Retiro en Tienda'
       : orden.direccion || 'Retiro en Tienda';
 
-  const numBoleta = orden.numBoleta || orden.idBoleta || orden.id || Math.floor(100000 + Math.random() * 900000);
-  const fechaEmision = orden.fecha || orden.fechaCompra || new Date().toLocaleDateString('es-CL');
+  const numBoleta = orden.numBoleta || orden.idBoleta || orden.id || 'N/A';
+  const fechaEmision = orden.fecha || orden.fechaCompra || orden.fechaISO || 'N/A';
   const horaEmision = orden.hora || (orden.fechaISO ? new Date(orden.fechaISO).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : '');
   const fechaCompleta = horaEmision && !String(fechaEmision).includes(':')
     ? `${fechaEmision} ${horaEmision}`
