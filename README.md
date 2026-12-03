@@ -1,10 +1,10 @@
 # GamerZone Frontend — React + Vite
 
-Aplicación web de comercio electrónico de videojuegos construida con **React 19**, **Vite 8**, **Bootstrap 5** y arquitectura **Atomic Design**, conectada a la API REST de `../backend` (Spring Boot 3).
+Aplicación web de comercio electrónico de videojuegos construida con **React 19**, **Vite 8**, **Bootstrap 5** y arquitectura **Atomic Design**, conectada al API Gateway de `../GamerZoneBackend`.
 
 ## Requisitos
 - **Node.js 20+** y **npm**
-- Backend corriendo en `http://localhost:8080` (configurable mediante `.env` con `VITE_API_URL`)
+- API Gateway corriendo en `http://localhost:8085` (configurable mediante `.env` con `VITE_API_URL`)
 
 ## Instalación y Scripts
 ```bash
