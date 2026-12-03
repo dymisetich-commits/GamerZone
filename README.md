@@ -31,5 +31,10 @@ npm test
 - `components/templates/`: `PlantillaPrincipal.jsx`
 - `components/admin/`: `AdminSidebar.jsx`, `DashboardView.jsx`, `TablaUsuarios.jsx`, modales administrativos
 - `pages/`: `Productos.jsx`, `DetalleProducto.jsx`, `Login.jsx`, `Registro.jsx`, `HistorialCompras.jsx`, `ConfiguracionUsuario.jsx`, `Nosotros.jsx`, `Blogs.jsx`, `Contacto.jsx`, `AdminDashboard.jsx`, `AdminLogin.jsx`
-- `services/api.js`: cliente HTTP REST con autenticación JWT (`Bearer`); el backend es necesario para autenticación, perfiles y compras
+- `services/api.js`: cliente Axios REST con autenticación JWT (`Bearer`) almacenada solo en la sesión de la pestaña
 - `test/`: pruebas unitarias Karma/Jasmine (`Header.spec.js`, `Footer.spec.js`, `Carrito.spec.js`, `Productos.spec.js`, `validaRut.spec.js`, `api.spec.js`)
+
+## Dependencia del backend
+La aplicación valida el catálogo contra `GET /api/productos` antes de mostrar la tienda. Si la API no responde, no muestra contenido local y ofrece reintentar la conexión. Al abrir o recargar la pestaña, vuelve a validar cualquier sesión con `GET /api/auth/me`; los tokens inválidos o no verificables se descartan. El frontend consulta periódicamente el catálogo mientras la pestaña está visible y se bloquea si el backend deja de responder.
+
+El inicio de sesión y el registro solo se completan con respuestas de la API. La autorización efectiva de roles y operaciones CRUD reside en Spring Security en el backend; ocultar vistas o controles en el frontend no sustituye esa validación.

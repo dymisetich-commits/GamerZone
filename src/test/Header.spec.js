@@ -55,9 +55,6 @@ describe('Pruebas Unitarias - Componente Header (GamerZone)', () => {
     fireEvent.click(screen.getByText(/Nosotros/i));
     expect(mockNavegarA).toHaveBeenCalledWith('nosotros', 'sobre-gamerzone');
 
-    fireEvent.click(screen.getByText('Blogs'));
-    expect(mockNavegarA).toHaveBeenCalledWith('home', 'blogs');
-
     fireEvent.click(screen.getByText('Contacto'));
     expect(mockNavegarA).toHaveBeenCalledWith('home', 'contacto');
   });
@@ -142,9 +139,6 @@ describe('Pruebas Unitarias - Componente Header (GamerZone)', () => {
 
     rerender(<Header seccionActiva="sobre-gamerzone" />);
     expect(screen.getByText(/Nosotros/i).style.color).toBe('rgb(56, 189, 248)');
-
-    rerender(<Header seccionActiva="blogs" />);
-    expect(screen.getByText('Blogs').style.color).toBe('rgb(56, 189, 248)');
 
     rerender(<Header seccionActiva="contacto" />);
     expect(screen.getByText('Contacto').style.color).toBe('rgb(56, 189, 248)');

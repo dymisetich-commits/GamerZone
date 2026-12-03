@@ -16,7 +16,7 @@ describe('Pruebas Unitarias - Cliente API REST (GamerZone)', () => {
     limpiarToken();
   });
 
-  it('Debe guardar, obtener y limpiar el token JWT en localStorage', () => {
+  it('Debe guardar, obtener y limpiar el token JWT en sessionStorage', () => {
     expect(obtenerToken()).toBe('');
     guardarToken('jwt-test-123');
     expect(obtenerToken()).toBe('jwt-test-123');

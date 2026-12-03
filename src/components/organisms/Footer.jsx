@@ -28,11 +28,6 @@ const Footer = ({ navegarA }) => {
               </a>
             </li>
             <li>
-              <a href="#blogs" onClick={(e) => { e.preventDefault(); navegarA && navegarA('home', 'blogs'); }}>
-                Blogs
-              </a>
-            </li>
-            <li>
               <a href="#contacto" onClick={(e) => { e.preventDefault(); navegarA && navegarA('home', 'contacto'); }}>
                 Contacto
               </a>

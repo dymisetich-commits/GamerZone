@@ -148,20 +148,6 @@ const Header = ({
           <button
             type="button"
             className="nav-link-neon"
-            onClick={() => navegarA && navegarA('home', 'blogs')}
-            style={{
-              color: seccionActiva === 'blogs' ? COLOR_CELESTE_ACTIVO : '#cbd5e1',
-              fontWeight: seccionActiva === 'blogs' ? '700' : '500',
-              textShadow: seccionActiva === 'blogs' ? '0 0 6px rgba(56, 189, 248, 0.4)' : 'none',
-              cursor: 'pointer'
-            }}
-          >
-            Blogs
-          </button>
-
-          <button
-            type="button"
-            className="nav-link-neon"
             onClick={() => navegarA && navegarA('home', 'contacto')}
             style={{
               color: seccionActiva === 'contacto' ? COLOR_CELESTE_ACTIVO : '#cbd5e1',

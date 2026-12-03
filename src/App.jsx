@@ -10,7 +10,6 @@ import Carrito from './components/organisms/Carrito';
 import Productos from './pages/Productos';
 import DetalleProducto from './pages/DetalleProducto';
 import Nosotros from './pages/Nosotros';
-import Blogs from './pages/Blogs';
 import Contacto from './pages/Contacto';
 import Login from './pages/Login';
 import Registro from './pages/Registro';
@@ -35,6 +34,8 @@ function App() {
   const [productos, setProductos] = useState([]);
   const [cargandoCatalogo, setCargandoCatalogo] = useState(true);
   const [errorCatalogo, setErrorCatalogo] = useState('');
+  const [backendDisponible, setBackendDisponible] = useState(false);
+  const [inicializando, setInicializando] = useState(true);
   const [usuario, setUsuario] = useState(null);
 
   const [productoSeleccionado, setProductoSeleccionado] = useState(null);
@@ -44,32 +45,36 @@ function App() {
       const productosApi = await apiProductos.listar();
       setProductos(Array.isArray(productosApi) ? productosApi : []);
       setErrorCatalogo('');
+      setBackendDisponible(true);
       setCargandoCatalogo(false);
     } catch (err) {
       setProductos([]);
       setErrorCatalogo(err.message || 'No se pudo cargar el catálogo desde el servidor.');
+      setBackendDisponible(false);
+      setUsuario(null);
       setCargandoCatalogo(false);
-      // Si el backend no está levantado, mantener catálogo local sincronizado
+      limpiarToken();
+      setInicializando(false);
+      return;
     }
 
     const token = obtenerToken();
     if (!token) {
       setUsuario(null);
-      return;
-    }
-    if (token) {
+    } else {
       try {
         const perfil = await apiAuth.me();
         if (perfil) setUsuario(perfil);
-      } catch (err) {
-        if (err && (err.status === 401 || err.status === 403)) {
+        else {
           limpiarToken();
           setUsuario(null);
-        } else {
-          setUsuario(null);
         }
+      } catch {
+        limpiarToken();
+        setUsuario(null);
       }
     }
+    setInicializando(false);
   }, []);
 
   useEffect(() => {
@@ -80,8 +85,19 @@ function App() {
       }
     };
     cargar();
+    const intervalo = window.setInterval(() => {
+      if (document.visibilityState === 'visible') cargar();
+    }, 15000);
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') cargar();
+    };
+    window.addEventListener('focus', alVolver);
+    window.addEventListener('online', alVolver);
     return () => {
       activo = false;
+      window.clearInterval(intervalo);
+      window.removeEventListener('focus', alVolver);
+      window.removeEventListener('online', alVolver);
     };
   }, [refrescarDesdeBackend]);
 
@@ -173,6 +189,7 @@ function App() {
   };
 
   const navegarA = (nuevaVista, idSeccion = null) => {
+    if (!backendDisponible && nuevaVista !== 'home') return;
     setVistaActual(nuevaVista);
     setSeccionActiva(idSeccion || nuevaVista);
 
@@ -203,14 +220,11 @@ function App() {
     if (vistaActual !== 'home') return;
 
     const handleScroll = () => {
-      const blogsEl = document.getElementById('blogs');
       const contactoEl = document.getElementById('contacto');
       const puntoGatillo = 300;
 
       if (contactoEl && contactoEl.getBoundingClientRect().top <= puntoGatillo) {
         setSeccionActiva('contacto');
-      } else if (blogsEl && blogsEl.getBoundingClientRect().top <= puntoGatillo) {
-        setSeccionActiva('blogs');
       } else {
         setSeccionActiva('home');
       }
@@ -219,6 +233,16 @@ function App() {
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, [vistaActual]);
+
+  if (inicializando || !backendDisponible) {
+    return (
+      <main style={{ minHeight: '100vh', display: 'grid', placeContent: 'center', padding: 24, background: '#0b1020', color: '#fff', textAlign: 'center' }}>
+        <h1>{inicializando ? 'Conectando con GamerZone' : 'Servicio temporalmente no disponible'}</h1>
+        <p>{inicializando ? 'Validando catálogo y sesión con el backend…' : errorCatalogo || 'No se pudo validar el backend.'}</p>
+        {!inicializando && <button type="button" onClick={() => { setInicializando(true); refrescarDesdeBackend(); }}>Reintentar conexión</button>}
+      </main>
+    );
+  }
 
   if (vistaActual === 'admin') {
     return (
@@ -304,10 +328,6 @@ function App() {
               verDetalle={handleVerDetalle}
               onExplorarCategoria={handleExplorarCategoriaDesdeHome}
             />
-
-            <div id="blogs">
-              <Blogs />
-            </div>
 
             <div id="contacto">
               <Contacto />

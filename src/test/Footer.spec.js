@@ -36,10 +36,6 @@ describe('Pruebas Unitarias - Componente Footer (GamerZone)', () => {
     fireEvent.click(screen.getByText('Nosotros'));
     expect(mockNavegarA).toHaveBeenCalledWith('nosotros');
 
-    // Clic en Blogs
-    fireEvent.click(screen.getByText('Blogs'));
-    expect(mockNavegarA).toHaveBeenCalledWith('home', 'blogs');
-
     // Clic en Contacto
     fireEvent.click(screen.getByText('Contacto'));
     expect(mockNavegarA).toHaveBeenCalledWith('home', 'contacto');

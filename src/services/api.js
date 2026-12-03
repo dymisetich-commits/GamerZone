@@ -8,7 +8,7 @@ const TOKEN_KEY = 'tokenGamerZone';
 
 export const obtenerToken = () => {
   try {
-    return localStorage.getItem(TOKEN_KEY) || '';
+    return sessionStorage.getItem(TOKEN_KEY) || '';
   } catch {
     return '';
   }
@@ -17,7 +17,7 @@ export const obtenerToken = () => {
 export const guardarToken = (token) => {
   try {
     if (token) {
-      localStorage.setItem(TOKEN_KEY, token);
+      sessionStorage.setItem(TOKEN_KEY, token);
     }
   } catch {
     // Ignorar errores de almacenamiento
@@ -26,7 +26,7 @@ export const guardarToken = (token) => {
 
 export const limpiarToken = () => {
   try {
-    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
   } catch {
     // Ignorar errores de almacenamiento
   }
@@ -57,6 +57,7 @@ const request = async (path, options = {}) => {
       netErr.esErrorRed = true;
       throw netErr;
     }
+    if (error.response.status === 401) limpiarToken();
     const apiErr = new Error(error.response.data?.message || `Error HTTP ${error.response.status}`);
     apiErr.status = error.response.status;
     throw apiErr;
