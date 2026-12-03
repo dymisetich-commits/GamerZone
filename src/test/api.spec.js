@@ -40,6 +40,7 @@ describe('Pruebas Unitarias - Cliente API REST (GamerZone)', () => {
   });
 
   it('Debe propagar error de negocio cuando el servidor responde con HTTP 401', async () => {
+    guardarToken('jwt-vencido');
     spyOn(apiClient, 'request').and.returnValue(
       Promise.reject({ response: { status: 401, data: { message: 'Credenciales inválidas' } } })
     );
@@ -53,6 +54,22 @@ describe('Pruebas Unitarias - Cliente API REST (GamerZone)', () => {
 
     expect(errorCapturado).not.toBeNull();
     expect(errorCapturado.status).toBe(401);
+    expect(obtenerToken()).toBe('');
     expect(errorCapturado.message).toBe('Credenciales inválidas');
+  });
+
+  it('Debe convertir un fallo de red en un error claro sin respuesta HTTP', async () => {
+    spyOn(apiClient, 'request').and.returnValue(Promise.reject(new Error('Network Error')));
+
+    let errorCapturado = null;
+    try {
+      await apiProductos.listar();
+    } catch (err) {
+      errorCapturado = err;
+    }
+
+    expect(errorCapturado).not.toBeNull();
+    expect(errorCapturado.esErrorRed).toBeTrue();
+    expect(errorCapturado.message).toBe('No se pudo conectar con el servidor backend.');
   });
 });
